@@ -70,7 +70,7 @@ class GitSafetyTools:
                 success=False,
                 output="",
                 error=f"Git command failed: {e}",
-                error_code=ToolErrorCode.EXECUTION_FAILED,
+                metadata={"error_code": ToolErrorCode.EXECUTION_FAILED.value},
             )
 
     async def git_blame(self, file_path: str, lines: str | None = None) -> ToolResult:

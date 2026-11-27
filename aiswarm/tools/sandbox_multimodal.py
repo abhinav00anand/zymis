@@ -80,9 +80,24 @@ class SandboxMultimodalTools:
 
     async def view_image(self, file_path: str) -> ToolResult:
         """Loads a local image file (PNG, JPG, SVG) and summarizes dimensions and metadata."""
-        target, err = self.security.validate_path(file_path, must_exist=True)
-        if err:
-            return err
+        try:
+            target = self.security.resolve_path(file_path)
+            if not target.exists():
+                return ToolResult(
+                    tool_name="view_image",
+                    success=False,
+                    output="",
+                    error=f"File not found: {file_path}",
+                    metadata={"error_code": ToolErrorCode.FILE_NOT_FOUND.value},
+                )
+        except Exception as e:
+            return ToolResult(
+                tool_name="view_image",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.PATH_CONFINEMENT_ERROR.value},
+            )
 
         try:
             size_bytes = target.stat().st_size
@@ -101,5 +116,5 @@ class SandboxMultimodalTools:
                 success=False,
                 output="",
                 error=f"Failed to view image {file_path}: {e}",
-                error_code=ToolErrorCode.EXECUTION_FAILED,
+                metadata={"error_code": ToolErrorCode.EXECUTION_FAILED.value},
             )

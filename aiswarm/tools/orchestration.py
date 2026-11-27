@@ -95,15 +95,35 @@ class OrchestrationTools:
 
     async def save_artifact(self, name: str, content: str) -> ToolResult:
         """Saves a permanent walkthrough, specification, or report artifact to workspace."""
-        artifact_dir = self.workspace_root / ".zymis" / "artifacts"
+        artifact_dir = (self.workspace_root / ".zymis" / "artifacts").resolve()
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        file_path = artifact_dir / name
+        clean_name = name.strip()
+        if not clean_name:
+            return ToolResult(
+                tool_name="save_artifact",
+                success=False,
+                output="",
+                error="Artifact name cannot be empty.",
+                metadata={"error_code": ToolErrorCode.INVALID_ARGUMENTS.value},
+            )
+        file_path = (artifact_dir / clean_name).resolve()
+        if not file_path.is_relative_to(artifact_dir) or file_path == artifact_dir:
+            return ToolResult(
+                tool_name="save_artifact",
+                success=False,
+                output="",
+                error=f"Invalid artifact path '{name}': must stay inside .zymis/artifacts.",
+                metadata={"error_code": ToolErrorCode.PATH_CONFINEMENT_ERROR.value},
+            )
+        file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(content, encoding="utf-8")
+        rel_path = str(file_path.relative_to(self.workspace_root))
         return ToolResult(
             tool_name="save_artifact",
             success=True,
-            output=f"Saved artifact to {file_path.relative_to(self.workspace_root)}",
+            output=f"Saved artifact to {rel_path}",
             metadata={"path": str(file_path)},
+            mutated_files=[rel_path],
         )
 
     async def ask_user(self, question: str, options: list[str] | None = None) -> ToolResult:

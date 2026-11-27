@@ -23,6 +23,7 @@ from aiswarm.tools.orchestration import OrchestrationTools
 from aiswarm.tools.sandbox_multimodal import SandboxMultimodalTools
 from aiswarm.tools.search import build_search_specs
 from aiswarm.tools.security import ToolSecurityError, WorkspaceSecurityPolicy
+from aiswarm.tools.unique_tools import UniqueAgentTools
 from aiswarm.tools.web_browser import WebBrowserTools
 from aiswarm.utils.compat_log import get_logger
 
@@ -87,6 +88,9 @@ class ToolRegistry:
             workspace_root=resolved_root, security_policy=self.security
         )
         self.sandbox_multimodal = SandboxMultimodalTools(
+            workspace_root=resolved_root, security_policy=self.security
+        )
+        self.unique_tools = UniqueAgentTools(
             workspace_root=resolved_root, security_policy=self.security
         )
 
@@ -492,6 +496,110 @@ class ToolRegistry:
             allowed_modes=modes_all,
         )
 
+        # 6. Unique High-Leverage Developer Tools
+        self._register(
+            name="ast_refactor_rewrite",
+            description="Structurally renames a function, class, or symbol in a Python file via AST with syntax verification.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string"},
+                    "target_name": {"type": "string"},
+                    "new_name": {"type": "string"},
+                    "node_type": {"type": "string", "enum": ["any", "function", "class"]},
+                },
+                "required": ["file_path", "target_name", "new_name"],
+            },
+            handler=lambda args: self.unique_tools.ast_refactor_rewrite(
+                args.get("file_path", ""),
+                args.get("target_name", ""),
+                args.get("new_name", ""),
+                args.get("node_type", "any"),
+            ),
+            allowed_modes=modes_surgical,
+            is_mutating=True,
+        )
+        self._register(
+            name="dependency_graph_analyzer",
+            description="Analyzes workspace import edges and blast radius (source dependents + affected tests) for a file.",
+            parameters={
+                "type": "object",
+                "properties": {"target_file": {"type": "string"}},
+                "required": ["target_file"],
+            },
+            handler=lambda args: self.unique_tools.dependency_graph_analyzer(
+                args.get("target_file", "")
+            ),
+            allowed_modes=modes_all,
+        )
+        self._tools["diff_patch_validator"] = ToolSpec(
+            name="diff_patch_validator",
+            description="Applies a unified diff in memory, validates AST/JSON syntax, and optionally writes to disk.",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string"},
+                    "unified_diff": {"type": "string"},
+                    "apply": {"type": "boolean"},
+                },
+                "required": ["file_path", "unified_diff"],
+            },
+            allowed_modes=frozenset(modes_all),
+            is_mutating=True,
+            handler=lambda args, mode: self.unique_tools.diff_patch_validator(
+                args.get("file_path", ""),
+                args.get("unified_diff", ""),
+                bool(args.get("apply", False)),
+                mode=mode,
+            ),
+        )
+        self._register(
+            name="sqlite_semantic_vault",
+            description="Persistent SQLite key-value and search scratchpad (.zymis/vault.db) across turns.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["set", "get", "search", "list", "delete"],
+                    },
+                    "key": {"type": "string"},
+                    "value": {"type": "string"},
+                    "query": {"type": "string"},
+                    "namespace": {"type": "string"},
+                },
+                "required": ["action"],
+            },
+            handler=lambda args: self.unique_tools.sqlite_semantic_vault(
+                args.get("action", ""),
+                args.get("key"),
+                args.get("value"),
+                args.get("query"),
+                args.get("namespace", "default"),
+            ),
+            allowed_modes=modes_all,
+        )
+        self._register(
+            name="api_spec_introspection",
+            description="Extracts FastAPI/APIRouter routes via AST and optionally probes a live HTTP endpoint.",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string"},
+                    "base_url": {"type": "string"},
+                    "test_endpoint": {"type": "string"},
+                    "method": {"type": "string"},
+                },
+            },
+            handler=lambda args: self.unique_tools.api_spec_introspection(
+                args.get("file_path"),
+                args.get("base_url"),
+                args.get("test_endpoint"),
+                args.get("method", "GET"),
+            ),
+            allowed_modes=modes_all,
+        )
+
     def _register(
         self,
         name: str,
@@ -548,7 +656,7 @@ class ToolRegistry:
                 success=False,
                 output="",
                 error=str(exc),
-                error_code=ToolErrorCode.INVALID_ARGUMENTS,
+                metadata={"error_code": ToolErrorCode.INVALID_ARGUMENTS.value},
             )
 
         spec = self._tools.get(name)
@@ -642,7 +750,7 @@ class ToolRegistry:
                 success=False,
                 output="",
                 error=f"Unhandled tool failure: {exc}",
-                error_code=ToolErrorCode.EXECUTION_FAILED,
+                metadata={"error_code": ToolErrorCode.EXECUTION_FAILED.value},
             )
 
         if self.security.enable_audit:

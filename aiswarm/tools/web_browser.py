@@ -75,8 +75,9 @@ class WebBrowserTools:
             return ToolResult(
                 tool_name="fetch_url",
                 success=False,
+                output="",
                 error="Disallowed URL scheme: only http and https are permitted.",
-                error_code=ToolErrorCode.EXECUTION_FAILED,
+                metadata={"error_code": ToolErrorCode.EXECUTION_FAILED.value},
             )
 
         try:
@@ -110,7 +111,7 @@ class WebBrowserTools:
                 success=False,
                 output="",
                 error=f"Failed to fetch URL {url}: {e}",
-                error_code=ToolErrorCode.EXECUTION_FAILED,
+                metadata={"error_code": ToolErrorCode.EXECUTION_FAILED.value},
             )
 
     async def browser_navigate(self, url: str) -> ToolResult:

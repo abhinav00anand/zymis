@@ -55,14 +55,18 @@ def _normalize_tool_call_dict(tc: Any) -> dict[str, Any]:
     return tc_copy
 
 
-def _serialize_openai_messages(messages: list[LLMMessage]) -> list[dict[str, Any]]:
+def _serialize_openai_messages(
+    messages: list[LLMMessage],
+    *,
+    empty_tool_content: str | None = None,
+) -> list[dict[str, Any]]:
     """Serialize LLMMessage list to OpenAI chat completion dicts."""
     api_messages: list[dict[str, Any]] = []
     for m in messages:
         if m.role == "assistant" and m.tool_calls:
             entry: dict[str, Any] = {
                 "role": m.role,
-                "content": m.content if m.content else None,
+                "content": m.content if m.content else empty_tool_content,
                 "tool_calls": [_normalize_tool_call_dict(tc) for tc in m.tool_calls],
             }
         else:
@@ -208,7 +212,8 @@ class OpenAIAdapter(BaseLLMAdapter):
         **kwargs: Any,
     ) -> LLMResponse:
         client = self._get_client()
-        api_messages = _serialize_openai_messages(messages)
+        empty_content = "" if self.provider_name == "cloudflare" else None
+        api_messages = _serialize_openai_messages(messages, empty_tool_content=empty_content)
         call_kwargs = _sanitize_openai_kwargs(kwargs)
 
         t0 = time.monotonic()
