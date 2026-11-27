@@ -62,11 +62,17 @@ class TestPythonCompiler:
 
     @pytest.mark.asyncio
     async def test_timeout_produces_failure_output(self) -> None:
+        import subprocess
+        from unittest.mock import patch
+
         compiler = PythonCompiler(timeout=0.05)
         task = _task_with_code("import time\ntime.sleep(5)\n")
-        result = await compiler.compile(task)
-        assert result.success is False
-        assert result.exit_code == -1
+
+        timeout_err = subprocess.TimeoutExpired(cmd="py_compile", timeout=0.05)
+        with patch("subprocess.run", side_effect=timeout_err):
+            result = await compiler.compile(task)
+            assert result.success is False
+            assert result.exit_code == -1
 
     @pytest.mark.asyncio
     async def test_duration_is_recorded_and_nonnegative(self) -> None:
