@@ -319,5 +319,3 @@ class TestMergeController:
             bar_text = (Path(tmp) / "bar.py").read_text(encoding="utf-8")
             assert "# FILE:\ndef foo():" in foo_text
             assert "// FILE:\ndef bar():" in bar_text
-
-

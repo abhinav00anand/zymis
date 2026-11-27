@@ -116,4 +116,3 @@ async def test_force_merge_mock_disk_failure_does_not_transition(tmp_path, mocke
 
     assert task.state == TaskState.TESTED
     assert task.merged is False
-

@@ -702,7 +702,9 @@ async def test_read_only_pytest_ruff_mypy_hardening(tmp_path: Path) -> None:
     )
     (outside / "bad.py").write_text("import os\nx = 1\n", encoding="utf-8")
 
-    (workspace / "test_ok.py").write_text("def test_pass():\n    assert 2 + 2 == 4\n", encoding="utf-8")
+    (workspace / "test_ok.py").write_text(
+        "def test_pass():\n    assert 2 + 2 == 4\n", encoding="utf-8"
+    )
     (workspace / ".env").write_text("API_KEY=secretvalue\n", encoding="utf-8")
 
     # Confined nodeid + -k + -p no:... still pass in READ_ONLY
@@ -714,7 +716,10 @@ async def test_read_only_pytest_ruff_mypy_hardening(tmp_path: Path) -> None:
     assert ok_pytest.success is True
 
     # Outside pytest target blocked (both direct and python -m pytest)
-    for evil_pytest in ("pytest ../outside/test_evil.py", "python -m pytest ../outside/test_evil.py"):
+    for evil_pytest in (
+        "pytest ../outside/test_evil.py",
+        "python -m pytest ../outside/test_evil.py",
+    ):
         res = await registry.execute(
             "run_command", {"command": evil_pytest}, mode=ToolAccessMode.READ_ONLY
         )
@@ -782,7 +787,9 @@ async def test_read_only_pytest_ruff_mypy_hardening(tmp_path: Path) -> None:
     assert mypy_outside.metadata["error_code"] == ToolErrorCode.PATH_CONFINEMENT_ERROR.value
 
 
-async def test_case_insensitive_git_write_protection_and_dot_directory_globs(tmp_path: Path) -> None:
+async def test_case_insensitive_git_write_protection_and_dot_directory_globs(
+    tmp_path: Path,
+) -> None:
     """Mixed-case .GIT writes are blocked without .git on disk, and dot-dir globs match."""
     workspace, registry, _ = _make_registry(tmp_path)
 
@@ -809,9 +816,7 @@ async def test_case_insensitive_git_write_protection_and_dot_directory_globs(tmp
     assert fs_res.success is True
     assert fs_res.output.splitlines() == [".github/workflows/ci.yml"]
 
-    grep_res = await registry.execute(
-        "grep_search", {"pattern": "needle", "glob": ".hidden/*.py"}
-    )
+    grep_res = await registry.execute("grep_search", {"pattern": "needle", "glob": ".hidden/*.py"})
     assert grep_res.success is True
     assert grep_res.output == ".hidden/mod.py:1:needle = 1"
 

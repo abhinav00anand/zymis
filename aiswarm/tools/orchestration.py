@@ -37,7 +37,11 @@ class OrchestrationTools:
             try:
                 tasks = json.loads(tasks)
             except Exception:
-                tasks = [{"task": line.strip(), "done": False} for line in tasks.splitlines() if line.strip()]
+                tasks = [
+                    {"task": line.strip(), "done": False}
+                    for line in tasks.splitlines()
+                    if line.strip()
+                ]
 
         self._todos = tasks
         lines: list[str] = ["Current Task Plan:"]

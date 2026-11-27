@@ -23,11 +23,17 @@ logger = get_logger(__name__)
 class SandboxMultimodalTools:
     """Provides isolated script execution and vision inspection."""
 
-    def __init__(self, workspace_root: Path, security_policy: WorkspaceSecurityPolicy | None = None) -> None:
+    def __init__(
+        self, workspace_root: Path, security_policy: WorkspaceSecurityPolicy | None = None
+    ) -> None:
         self.workspace_root = workspace_root.resolve()
-        self.security = security_policy or WorkspaceSecurityPolicy(workspace_root=self.workspace_root)
+        self.security = security_policy or WorkspaceSecurityPolicy(
+            workspace_root=self.workspace_root
+        )
 
-    async def execute_python_sandbox(self, script_code: str, timeout_seconds: int = 15) -> ToolResult:
+    async def execute_python_sandbox(
+        self, script_code: str, timeout_seconds: int = 15
+    ) -> ToolResult:
         """Executes a quick Python script in an isolated temporary sandbox."""
         with tempfile.TemporaryDirectory() as tmpdir:
             script_path = Path(tmpdir) / "sandbox_exec.py"
@@ -50,7 +56,9 @@ class SandboxMultimodalTools:
                     tool_name="execute_python_sandbox",
                     success=res.returncode == 0,
                     output=output.strip() or "(Script executed with no stdout)",
-                    error=None if res.returncode == 0 else f"Process exited with code {res.returncode}",
+                    error=None
+                    if res.returncode == 0
+                    else f"Process exited with code {res.returncode}",
                     metadata={"exit_code": res.returncode},
                 )
             except subprocess.TimeoutExpired:

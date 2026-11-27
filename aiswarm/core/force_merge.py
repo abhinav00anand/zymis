@@ -62,7 +62,9 @@ class ForceMergeOperator:
         has_code = bool(task.generated_code and task.generated_code.strip())
         has_files = bool(
             getattr(task, "generated_files", None)
-            or (hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files"))
+            or (
+                hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files")
+            )
         )
         written: list[Path] = []
         if (task.target_files or has_files) and (has_code or has_files):
@@ -73,7 +75,9 @@ class ForceMergeOperator:
                 written = await mc._write_files(task)
             except Exception as exc:
                 logger.error("force_merge.write_files_failed", task_id=task.task_id, error=str(exc))
-                raise RuntimeError(f"Force-merge aborted: failed to write files to disk: {exc}") from exc
+                raise RuntimeError(
+                    f"Force-merge aborted: failed to write files to disk: {exc}"
+                ) from exc
 
         # Record to immutable audit ledger
         try:

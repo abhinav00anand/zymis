@@ -32,7 +32,9 @@ class MergeController:
         has_code = bool(task.generated_code and task.generated_code.strip())
         has_files = bool(
             getattr(task, "generated_files", None)
-            or (hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files"))
+            or (
+                hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files")
+            )
         )
         if not has_code and not has_files:
             raise MergeGateError("No generated code on task.")
@@ -94,10 +96,7 @@ class MergeController:
             # Phase 3: Basename match disambiguation
             # Only match if exactly one target file shares the same basename
             if matched_target is None and raw_name:
-                basename_matches = [
-                    tf for ntf, tf in norm_targets
-                    if Path(ntf).name == raw_name
-                ]
+                basename_matches = [tf for ntf, tf in norm_targets if Path(ntf).name == raw_name]
                 if len(basename_matches) == 1:
                     matched_target = basename_matches[0]
 
@@ -242,7 +241,9 @@ class MergeController:
         written: list[Path] = []
         has_files = bool(
             getattr(task, "generated_files", None)
-            or (hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files"))
+            or (
+                hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files")
+            )
         )
         if not task.target_files and not has_files:
             raise MergeGateError("No target files defined on task.")

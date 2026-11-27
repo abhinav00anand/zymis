@@ -187,10 +187,7 @@ class TestTask:
     def test_get_file_map_multi_file_markers(self) -> None:
         task = Task(title="T", description="D", target_files=["f1.py", "f2.py"])
         task.generated_code = (
-            "# FILE: f1.py\n"
-            "def f1(): return 1\n"
-            "# FILE: f2.py\n"
-            "def f2(): return 2\n"
+            "# FILE: f1.py\ndef f1(): return 1\n# FILE: f2.py\ndef f2(): return 2\n"
         )
         file_map = task.get_file_map()
         assert "def f1(): return 1" in file_map["f1.py"]
@@ -253,8 +250,14 @@ class TestTask:
         # 8 critics tie (4/8)
         t8 = Task(title="8 critics tie", description="D")
         roles = [
-            "architecture", "performance", "security", "testing",
-            "reliability", "maintainability", "documentation", "style"
+            "architecture",
+            "performance",
+            "security",
+            "testing",
+            "reliability",
+            "maintainability",
+            "documentation",
+            "style",
         ]
         t8.reviews = [
             CriticReview(
@@ -281,8 +284,14 @@ class TestTask:
         # 8 critics: 5/8 approve
         t8 = Task(title="8 critics 5/8", description="D")
         roles = [
-            "architecture", "performance", "security", "testing",
-            "reliability", "maintainability", "documentation", "style"
+            "architecture",
+            "performance",
+            "security",
+            "testing",
+            "reliability",
+            "maintainability",
+            "documentation",
+            "style",
         ]
         t8.reviews = [
             CriticReview(
@@ -386,4 +395,3 @@ class TestTask:
         )
         reasons = task.rejection_reasons()
         assert any("[CompilerError]" in r and "SyntaxError" in r for r in reasons)
-

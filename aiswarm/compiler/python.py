@@ -87,7 +87,9 @@ class PythonCompiler:
                         task.compiler_output = output
                         return output
 
-        with tempfile.NamedTemporaryFile(suffix=".py", delete=False, mode="w", encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile(
+            suffix=".py", delete=False, mode="w", encoding="utf-8"
+        ) as f:
             f.write(code)
             tmp_path = f.name
 

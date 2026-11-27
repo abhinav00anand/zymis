@@ -297,9 +297,7 @@ class Task(BaseModel):
         for r in self.reviews:
             latest_by_role[r.critic_role] = r
         approvals = sum(1 for r in latest_by_role.values() if r.decision == ReviewDecision.APPROVE)
-        required_approvals = (
-            1 if len(latest_by_role) == 1 else max(1, len(latest_by_role) // 2 + 1)
-        )
+        required_approvals = 1 if len(latest_by_role) == 1 else max(1, len(latest_by_role) // 2 + 1)
         return approvals >= required_approvals
 
     def is_security_vetoed(self) -> bool:

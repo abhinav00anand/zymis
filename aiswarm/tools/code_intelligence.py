@@ -22,9 +22,13 @@ logger = get_logger(__name__)
 class CodeIntelligenceTools:
     """Provides semantic search, AST outline, symbol lookup, and diagnostics."""
 
-    def __init__(self, workspace_root: Path, security_policy: WorkspaceSecurityPolicy | None = None) -> None:
+    def __init__(
+        self, workspace_root: Path, security_policy: WorkspaceSecurityPolicy | None = None
+    ) -> None:
         self.workspace_root = workspace_root.resolve()
-        self.security = security_policy or WorkspaceSecurityPolicy(workspace_root=self.workspace_root)
+        self.security = security_policy or WorkspaceSecurityPolicy(
+            workspace_root=self.workspace_root
+        )
 
     async def get_file_outline(self, file_path: str) -> ToolResult:
         """Returns structural outline (classes, functions, imports) of a file without reading entire content."""
@@ -56,42 +60,56 @@ class CodeIntelligenceTools:
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     module_name = getattr(node, "module", None)
                     names = [a.name for a in node.names]
-                    outline.append({
-                        "type": "import",
-                        "module": module_name,
-                        "names": names,
-                        "line": getattr(node, "lineno", 1),
-                    })
+                    outline.append(
+                        {
+                            "type": "import",
+                            "module": module_name,
+                            "names": names,
+                            "line": getattr(node, "lineno", 1),
+                        }
+                    )
                 elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     args = [a.arg for a in node.args.args]
-                    outline.append({
-                        "type": "async_function" if isinstance(node, ast.AsyncFunctionDef) else "function",
-                        "name": node.name,
-                        "arguments": args,
-                        "line": node.lineno,
-                        "docstring": ast.get_docstring(node),
-                    })
+                    outline.append(
+                        {
+                            "type": "async_function"
+                            if isinstance(node, ast.AsyncFunctionDef)
+                            else "function",
+                            "name": node.name,
+                            "arguments": args,
+                            "line": node.lineno,
+                            "docstring": ast.get_docstring(node),
+                        }
+                    )
                 elif isinstance(node, ast.ClassDef):
                     methods: list[str] = []
                     for item in node.body:
                         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                             methods.append(item.name)
-                    outline.append({
-                        "type": "class",
-                        "name": node.name,
-                        "methods": methods,
-                        "line": node.lineno,
-                        "docstring": ast.get_docstring(node),
-                    })
+                    outline.append(
+                        {
+                            "type": "class",
+                            "name": node.name,
+                            "methods": methods,
+                            "line": node.lineno,
+                            "docstring": ast.get_docstring(node),
+                        }
+                    )
 
             summary_lines = [f"Outline for {file_path}:"]
             for item in outline:
                 if item["type"] == "class":
-                    summary_lines.append(f"  Class {item['name']} (line {item['line']}): methods={item['methods']}")
+                    summary_lines.append(
+                        f"  Class {item['name']} (line {item['line']}): methods={item['methods']}"
+                    )
                 elif "function" in item["type"]:
-                    summary_lines.append(f"  {item['type'].capitalize()} {item['name']}({', '.join(item['arguments'])}) (line {item['line']})")
+                    summary_lines.append(
+                        f"  {item['type'].capitalize()} {item['name']}({', '.join(item['arguments'])}) (line {item['line']})"
+                    )
                 elif item["type"] == "import":
-                    summary_lines.append(f"  Import {item['module'] or ''}: {item['names']} (line {item['line']})")
+                    summary_lines.append(
+                        f"  Import {item['module'] or ''}: {item['names']} (line {item['line']})"
+                    )
 
             return ToolResult(
                 tool_name="get_file_outline",
@@ -145,7 +163,8 @@ class CodeIntelligenceTools:
                 )
         else:
             paths_to_check = [
-                p for p in self.workspace_root.rglob("*.py")
+                p
+                for p in self.workspace_root.rglob("*.py")
                 if not any(part.startswith((".", "venv", "__pycache__")) for part in p.parts)
             ][:50]
 
@@ -170,7 +189,11 @@ class CodeIntelligenceTools:
             success=False,
             output="\n".join(diagnostics),
             error=f"{len(diagnostics)} diagnostic error(s) found.",
-            metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value, "error_count": len(diagnostics), "diagnostics": diagnostics},
+            metadata={
+                "error_code": ToolErrorCode.EXECUTION_ERROR.value,
+                "error_count": len(diagnostics),
+                "diagnostics": diagnostics,
+            },
         )
 
     async def codebase_search(self, query: str, top_k: int = 5) -> ToolResult:
@@ -180,7 +203,9 @@ class CodeIntelligenceTools:
         scored_files: list[tuple[float, Path, list[str]]] = []
 
         for p in self.workspace_root.rglob("*.py"):
-            if any(part.startswith((".", "venv", "__pycache__", "build", "dist")) for part in p.parts):
+            if any(
+                part.startswith((".", "venv", "__pycache__", "build", "dist")) for part in p.parts
+            ):
                 continue
             try:
                 content = p.read_text(encoding="utf-8", errors="replace").lower()

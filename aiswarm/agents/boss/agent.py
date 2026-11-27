@@ -243,9 +243,7 @@ Your JSON response must specify exactly what the coder should do differently.
             if directive.get("subtasks"):
                 task.metadata["decomposed_subtasks"] = directive.get("subtasks")
             task.metadata["decomposition_directive"] = directive
-            decomp_reason = directive.get(
-                "root_cause", "Task marked for decomposition"
-            )
+            decomp_reason = directive.get("root_cause", "Task marked for decomposition")
             StateMachine.transition(
                 task,
                 TaskState.ESCALATED,

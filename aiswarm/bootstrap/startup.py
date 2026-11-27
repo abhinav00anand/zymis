@@ -250,8 +250,9 @@ def build_orchestrator(
     )
 
     from aiswarm.compiler.build_system import BuildSystem
+
     build_system = BuildSystem()
-    py_compiler = PythonCompiler(timeout=30.0)
+    PythonCompiler(timeout=30.0)
     unit_runner = UnitRunner(repo_root=repo_root, timeout=120.0)
     bench_runner = BenchmarkRunner(repo_root=repo_root, timeout=120.0)
 

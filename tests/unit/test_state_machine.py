@@ -77,7 +77,9 @@ class TestStateMachine:
         """Verify GENERATED -> PROMPTED transition when fast route escalates to production."""
         task = _make_task(state=TaskState.GENERATED)
         assert StateMachine.can_transition(TaskState.GENERATED, TaskState.PROMPTED)
-        StateMachine.transition(task, TaskState.PROMPTED, "re-prompting for production", agent="workflow_engine")
+        StateMachine.transition(
+            task, TaskState.PROMPTED, "re-prompting for production", agent="workflow_engine"
+        )
         assert task.state == TaskState.PROMPTED
 
     def test_deadlock_and_escalation_lifecycle(self) -> None:

@@ -135,9 +135,7 @@ class CoderAgent(BaseAgent):
             # Revision prompt
             diag = task.metadata.get("self_healing_diagnosis", {})
             diag_str = (
-                f"[{diag.get('category')}] {diag.get('repair_suggestion')}"
-                if diag
-                else "(none)"
+                f"[{diag.get('category')}] {diag.get('repair_suggestion')}" if diag else "(none)"
             )
             revision_content = _REVISION_PREFIX.format(
                 reasons="\n".join(f"  - {r}" for r in task.rejection_reasons()) or "(none)",

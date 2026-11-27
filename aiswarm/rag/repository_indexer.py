@@ -143,13 +143,19 @@ def is_secret_file(path: Path) -> bool:
         or name_lower in _SKIP_SECRET_FILES
     ):
         return True
-    if any(kw in name_lower for kw in ("secrets", "secret")) and suffix_lower in _SECRET_CONFIG_EXTENSIONS:
+    if (
+        any(kw in name_lower for kw in ("secrets", "secret"))
+        and suffix_lower in _SECRET_CONFIG_EXTENSIONS
+    ):
         return True
 
     # 5. Certificates and private keys (*.pem, *.key, *.p12, *.pfx, etc.)
     if suffix_lower in _SECRET_EXTENSIONS:
         return True
-    if any(ext in name_lower for ext in (".key", ".pem", ".p12", ".pfx", ".pkcs12", ".keystore", ".jks")):
+    if any(
+        ext in name_lower
+        for ext in (".key", ".pem", ".p12", ".pfx", ".pkcs12", ".keystore", ".jks")
+    ):
         return True
 
     # 6. SSH keys (id_rsa*, id_ed25519*, id_dsa*, id_ecdsa*)

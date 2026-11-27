@@ -688,7 +688,11 @@ def _validate_pytest_args(
             flag_head = arg.split("=", 1)[0]
             if flag_head in _PYTEST_READ_ONLY_BLOCKED_FLAGS:
                 return f"Pytest flag '{arg}' is blocked in READ_ONLY mode."
-            if (arg.startswith("-c") or arg.startswith("-o")) and not arg.startswith("--") and len(arg) > 2:
+            if (
+                (arg.startswith("-c") or arg.startswith("-o"))
+                and not arg.startswith("--")
+                and len(arg) > 2
+            ):
                 return f"Pytest flag '{arg}' is blocked in READ_ONLY mode."
             if arg == "-p":
                 if idx + 1 >= len(sub_args) or not sub_args[idx + 1].startswith("no:"):

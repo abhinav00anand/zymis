@@ -74,7 +74,9 @@ def run(
     model: str | None = typer.Option(None, "--model", "-m", help="Target model (e.g. llama3:8b)"),
     no_ollama: bool = typer.Option(False, "--no-ollama", help="Disable Ollama auto-provisioning"),
     notebook: bool = typer.Option(False, "--notebook", help="Run in lightweight notebook mode"),
-    production: bool = typer.Option(False, "--production", "-production", help="Authorize agent to spawn subagents"),
+    production: bool = typer.Option(
+        False, "--production", "-production", help="Authorize agent to spawn subagents"
+    ),
 ) -> None:
     """Submit a task and optionally wait for it to complete."""
     _load_env()
@@ -83,7 +85,11 @@ def run(
         if provider == "viento" and model:
             os.environ["VIENTO_SELECTED_MODEL"] = model
     elif model:
-        if os.getenv("VIENTO_API_KEY") or os.getenv("VIENTO_API_URL") or os.getenv("VIENTO_BASE_URL"):
+        if (
+            os.getenv("VIENTO_API_KEY")
+            or os.getenv("VIENTO_API_URL")
+            or os.getenv("VIENTO_BASE_URL")
+        ):
             os.environ["VIENTO_SELECTED_MODEL"] = model
     if adapter_url:
         os.environ["OPENAI_API_ADAPTER_URL"] = adapter_url
@@ -312,7 +318,9 @@ def cancel(
 
     if StateMachine.is_terminal(task.state):
         state_val = task.state.value if hasattr(task.state, "value") else str(task.state)
-        console.print(f"[yellow]Task '{task_id}' is already in terminal state '{state_val}'.[/yellow]")
+        console.print(
+            f"[yellow]Task '{task_id}' is already in terminal state '{state_val}'.[/yellow]"
+        )
         return
 
     task.transition(TaskState.CANCELLED, "Cancelled by operator via CLI", agent="cli")
@@ -334,7 +342,9 @@ def review(
         raise typer.Exit(code=1)
 
     if not task.reviews:
-        console.print(f"[yellow]No reviews: no critic reviews recorded for task '{task_id}'.[/yellow]")
+        console.print(
+            f"[yellow]No reviews: no critic reviews recorded for task '{task_id}'.[/yellow]"
+        )
         return
 
     table = Table(title=f"Critic Reviews for Task: {task.title} ({task_id})")
@@ -356,7 +366,9 @@ def review(
         )
     console.print(table)
     approved = task.is_approved()
-    approval_str = "[bold green]APPROVED[/bold green]" if approved else "[bold red]REJECTED[/bold red]"
+    approval_str = (
+        "[bold green]APPROVED[/bold green]" if approved else "[bold red]REJECTED[/bold red]"
+    )
     console.print(f"\n[bold]Consensus Verdict:[/bold] {approval_str}\n")
 
 

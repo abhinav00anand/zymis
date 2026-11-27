@@ -12,9 +12,6 @@ Coverage: >= 28 comprehensive, opaque-box tests.
 
 from __future__ import annotations
 
-import asyncio
-import os
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -27,23 +24,20 @@ from aiswarm.agents.boss.agent import BossAgent
 from aiswarm.core.force_merge import ForceMergeOperator
 from aiswarm.core.merge_controller import MergeController
 from aiswarm.core.orchestrator import Orchestrator
-from aiswarm.core.state_machine import StateMachine, TaskStateError
+from aiswarm.core.state_machine import StateMachine
 from aiswarm.llm.adapter import LLMResponse
 from aiswarm.rag.repository_indexer import RepositoryIndexer
-from aiswarm.schemas.routing import ExecutionMode
 from aiswarm.schemas.task import (
     BenchmarkOutput,
     CompilerOutput,
     CriticReview,
     ReviewDecision,
     Task,
-    TaskPriority,
     TaskState,
     TestOutput,
 )
 from aiswarm.security.governor import EngineeringGovernor
 from aiswarm.testing.unit_runner import UnitRunner
-from aiswarm.utils.hashing import sha256_hex
 from aiswarm.worker.dispatcher import JobPayload
 from aiswarm.worker.local_worker import LocalWorker
 from apps.cli.main import app as cli_app
@@ -152,7 +146,9 @@ async def test_f1_t1_rag_indexer_honors_gitignore(
 
     indexed = set(spy_retriever.indexed_files.keys())
     assert any("app.py" in p for p in indexed), "app.py should have been indexed"
-    assert not any("bundle.py" in p for p in indexed), "build/bundle.py should be ignored by .gitignore"
+    assert not any("bundle.py" in p for p in indexed), (
+        "build/bundle.py should be ignored by .gitignore"
+    )
     assert not any("cache.tmp.py" in p for p in indexed), "*.tmp.py should be ignored by .gitignore"
 
 
@@ -181,9 +177,18 @@ def test_f2_t1_quorum_strict_majority_multi_critic(task_factory: Any) -> None:
     # 3 critics: 2 approve -> True
     task_3 = task_factory(
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="perf", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="style", decision=ReviewDecision.REJECT, score=50, production_ready=False),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True
+            ),
+            CriticReview(
+                critic_role="perf", decision=ReviewDecision.APPROVE, score=90, production_ready=True
+            ),
+            CriticReview(
+                critic_role="style",
+                decision=ReviewDecision.REJECT,
+                score=50,
+                production_ready=False,
+            ),
         ]
     )
     assert task_3.is_approved() is True
@@ -191,10 +196,21 @@ def test_f2_t1_quorum_strict_majority_multi_critic(task_factory: Any) -> None:
     # 4 critics: 3 approve -> True
     task_4 = task_factory(
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="perf", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="doc", decision=ReviewDecision.APPROVE, score=80, production_ready=True),
-            CriticReview(critic_role="style", decision=ReviewDecision.REJECT, score=50, production_ready=False),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True
+            ),
+            CriticReview(
+                critic_role="perf", decision=ReviewDecision.APPROVE, score=90, production_ready=True
+            ),
+            CriticReview(
+                critic_role="doc", decision=ReviewDecision.APPROVE, score=80, production_ready=True
+            ),
+            CriticReview(
+                critic_role="style",
+                decision=ReviewDecision.REJECT,
+                score=50,
+                production_ready=False,
+            ),
         ]
     )
     assert task_4.is_approved() is True
@@ -202,11 +218,24 @@ def test_f2_t1_quorum_strict_majority_multi_critic(task_factory: Any) -> None:
     # 5 critics: 3 approve -> True
     task_5 = task_factory(
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="perf", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="doc", decision=ReviewDecision.APPROVE, score=80, production_ready=True),
-            CriticReview(critic_role="style", decision=ReviewDecision.REJECT, score=50, production_ready=False),
-            CriticReview(critic_role="sec", decision=ReviewDecision.REJECT, score=40, production_ready=False),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True
+            ),
+            CriticReview(
+                critic_role="perf", decision=ReviewDecision.APPROVE, score=90, production_ready=True
+            ),
+            CriticReview(
+                critic_role="doc", decision=ReviewDecision.APPROVE, score=80, production_ready=True
+            ),
+            CriticReview(
+                critic_role="style",
+                decision=ReviewDecision.REJECT,
+                score=50,
+                production_ready=False,
+            ),
+            CriticReview(
+                critic_role="sec", decision=ReviewDecision.REJECT, score=40, production_ready=False
+            ),
         ]
     )
     assert task_5.is_approved() is True
@@ -237,7 +266,9 @@ def test_f2_t1_fsm_fast_route_transitions(task_factory: Any) -> None:
     StateMachine.transition(task, TaskState.TESTED, reason="Fast route test", agent="router")
     assert task.state == TaskState.TESTED
 
-    StateMachine.transition(task, TaskState.MERGED, reason="Fast route direct merge", agent="router")
+    StateMachine.transition(
+        task, TaskState.MERGED, reason="Fast route direct merge", agent="router"
+    )
     assert task.state == TaskState.MERGED
 
 
@@ -297,7 +328,9 @@ def test_f3_t1_multi_file_strict_demarcation_regex() -> None:
     parsed = MergeController._parse_multi_file_code(code, ["pkg/app.py", "pkg/utils.py"])
     assert "pkg/app.py" in parsed
     assert "pkg/utils.py" in parsed
-    assert "Regular python comment" not in parsed, "Standard comment must not be parsed as a file target"
+    assert "Regular python comment" not in parsed, (
+        "Standard comment must not be parsed as a file target"
+    )
     assert len(parsed) == 2
 
 
@@ -328,7 +361,9 @@ async def test_f3_t1_generated_files_dict_persistence(
         generated_files={"pkg/a.py": code_a, "pkg/b.py": code_b},
         state=TaskState.BENCHMARKED,
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, production_ready=True),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, production_ready=True
+            ),
             CriticReview(critic_role="sec", decision=ReviewDecision.APPROVE, production_ready=True),
         ],
         compiler_output=CompilerOutput(success=True, exit_code=0),
@@ -370,8 +405,12 @@ async def test_f3_t1_merge_controller_five_quality_gates(
         generated_code=code,
         state=TaskState.BENCHMARKED,
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, production_ready=True, score=90),
-            CriticReview(critic_role="sec", decision=ReviewDecision.APPROVE, production_ready=True, score=90),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, production_ready=True, score=90
+            ),
+            CriticReview(
+                critic_role="sec", decision=ReviewDecision.APPROVE, production_ready=True, score=90
+            ),
         ],
         compiler_output=CompilerOutput(success=True, exit_code=0),
         test_output=TestOutput(success=True, passed=3, total=3, numeric_passed=True),
@@ -470,8 +509,19 @@ def test_f4_t1_cli_review_displays_critic_table(
         title="Reviewed task",
         state=TaskState.REVIEWED,
         reviews=[
-            CriticReview(critic_role="architecture", decision=ReviewDecision.APPROVE, score=88, production_ready=True),
-            CriticReview(critic_role="security", decision=ReviewDecision.REJECT, score=45, production_ready=False, fatal_flaw="SQL injection"),
+            CriticReview(
+                critic_role="architecture",
+                decision=ReviewDecision.APPROVE,
+                score=88,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="security",
+                decision=ReviewDecision.REJECT,
+                score=45,
+                production_ready=False,
+                fatal_flaw="SQL injection",
+            ),
         ],
     )
     save_task(task)
@@ -535,8 +585,7 @@ async def test_f5_t1_local_worker_cross_platform_echo_fix() -> None:
 async def test_f5_t1_local_worker_utf8_encoding_safety() -> None:
     """LocalWorker safely handles code payloads containing non-ASCII / Unicode / emojis."""
     unicode_code = (
-        "# 🚀 Testing UTF-8 code execution: π, α, café, こんにちは, ñoño\n"
-        "message: str = '🚀'\n"
+        "# 🚀 Testing UTF-8 code execution: π, α, café, こんにちは, ñoño\nmessage: str = '🚀'\n"
     )
     payload = JobPayload(task_id="t_utf8_1", code=unicode_code, language="python")
     worker = LocalWorker(timeout=10)
@@ -548,6 +597,7 @@ async def test_f5_t1_local_worker_utf8_encoding_safety() -> None:
 @pytest.mark.asyncio
 async def test_f5_t1_orchestrator_get_task_hydrates_from_task_store(task_factory: Any) -> None:
     """Orchestrator.get_task must hydrate from _task_store when task is not in local memory."""
+
     class MockTaskStore:
         def __init__(self) -> None:
             self.tasks: dict[str, Task] = {}

@@ -7,7 +7,6 @@ and filesystem sandboxes to ensure 100% offline, deterministic testing.
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 from typing import Any, Callable, Generator
 
@@ -19,7 +18,6 @@ from aiswarm.schemas.task import (
     BenchmarkOutput,
     CompilerOutput,
     CriticReview,
-    ReviewDecision,
     Task,
     TaskClass,
     TaskPriority,

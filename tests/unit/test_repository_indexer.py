@@ -176,9 +176,9 @@ async def test_indexer_scrubs_content_tokens(tmp_path, mock_retriever):
         'BEARER_AUTH = "Authorization: Bearer my_secret_token_1234567890"\n'
         'JSON_CREDS = \'{"api_key": "1234567890123456", "password": "unhashed_password_1234567890"}\'\n'
         'PEM_KEY = """-----BEGIN RSA PRIVATE KEY-----\n'
-        'MIIEowIBAAKCAQEA0mockkey1234567890\n'
+        "MIIEowIBAAKCAQEA0mockkey1234567890\n"
         '-----END RSA PRIVATE KEY-----"""\n'
-        'def run(): pass\n'
+        "def run(): pass\n"
     )
     (tmp_path / "app.py").write_text(code_with_secrets, encoding="utf-8")
 

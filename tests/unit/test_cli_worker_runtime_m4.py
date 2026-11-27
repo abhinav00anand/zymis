@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
-import os
-import sys
 import tempfile
 import threading
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,7 +16,7 @@ from aiswarm.compiler.cpp import CppCompiler
 from aiswarm.core.orchestrator import Orchestrator
 from aiswarm.llm.provider_router import ProviderRouter
 from aiswarm.llm.viento import VientoAdapter
-from aiswarm.schemas.task import CriticReview, ReviewDecision, Task, TaskPriority, TaskState
+from aiswarm.schemas.task import CriticReview, ReviewDecision, Task, TaskState
 from aiswarm.security.governor import EngineeringGovernor, PolicyViolationError
 from aiswarm.security.sandbox import ExecutionSandbox, SandboxViolationError
 from aiswarm.worker.dispatcher import JobPayload
@@ -32,6 +29,7 @@ runner = CliRunner()
 # ==============================================================================
 # 1. VientoAdapter Availability Tests
 # ==============================================================================
+
 
 class TestVientoAdapterM4:
     def test_viento_unavailable_by_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,13 +63,16 @@ class TestVientoAdapterM4:
         assert "viento" in router._providers
         assert isinstance(router._providers["viento"], VientoAdapter)
 
-    def test_provider_router_prioritizes_viento_when_configured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_provider_router_prioritizes_viento_when_configured(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setenv("VIENTO_API_KEY", "vnt_priority_key")
         router = ProviderRouter()
         assert "viento" in router._providers
 
     def test_redaction_scrubs_viento_keys(self) -> None:
         from aiswarm.security.redaction import scrub
+
         result = scrub("Authorization: Bearer vnt_1234567890abcdef123")
         assert "vnt_" not in result
         assert "***VIENTO_KEY***" in result
@@ -80,6 +81,7 @@ class TestVientoAdapterM4:
 # ==============================================================================
 # 2. CLI Subcommands & Direct Offline Handling Tests
 # ==============================================================================
+
 
 class TestCliCommandsM4:
     def test_cli_providers_includes_viento(self) -> None:
@@ -140,7 +142,9 @@ class TestCliCommandsM4:
         assert reloaded is not None
         assert reloaded.state == TaskState.CANCELLED
 
-    def test_cli_cancel_task_already_terminal(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_cli_cancel_task_already_terminal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr("aiswarm.core.checkpoint._CHECKPOINT_DIR", tmp_path)
         from aiswarm.core.checkpoint import save_task
 
@@ -157,7 +161,9 @@ class TestCliCommandsM4:
         assert result.exit_code == 1
         assert "not found" in result.stdout
 
-    def test_cli_review_task_with_reviews(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_cli_review_task_with_reviews(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr("aiswarm.core.checkpoint._CHECKPOINT_DIR", tmp_path)
         from aiswarm.core.checkpoint import save_task
 
@@ -186,7 +192,9 @@ class TestCliCommandsM4:
         assert "performance" in result.stdout
         assert "Consensus Verdict:" in result.stdout
 
-    def test_cli_review_task_no_reviews(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_cli_review_task_no_reviews(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr("aiswarm.core.checkpoint._CHECKPOINT_DIR", tmp_path)
         from aiswarm.core.checkpoint import save_task
 
@@ -201,6 +209,7 @@ class TestCliCommandsM4:
 # ==============================================================================
 # 3. LocalWorker Cross-Platform, UTF-8 & CLI Entrypoint Tests
 # ==============================================================================
+
 
 class TestLocalWorkerM4:
     @pytest.mark.asyncio
@@ -248,11 +257,14 @@ class TestLocalWorkerM4:
 # 4. Orchestrator Dual-Read Synchronization Tests
 # ==============================================================================
 
+
 class TestOrchestratorDualReadM4:
     @pytest.mark.asyncio
     async def test_get_task_cache_aside_hydration_sync_and_async(self) -> None:
         orc = Orchestrator()
-        stored_task = Task(task_id="task-store-1", title="Hydrated Task", description="D", prompt="P")
+        stored_task = Task(
+            task_id="task-store-1", title="Hydrated Task", description="D", prompt="P"
+        )
 
         # Mock store with async get
         mock_store = MagicMock()
@@ -293,10 +305,14 @@ class TestOrchestratorDualReadM4:
         assert "t2" in orc._tasks
 
     @pytest.mark.asyncio
-    async def test_cancel_task_persists_to_store(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_cancel_task_persists_to_store(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr("aiswarm.core.checkpoint._CHECKPOINT_DIR", tmp_path)
         orc = Orchestrator()
-        t = Task(task_id="t-cancel", title="Cancel Me", description="D", prompt="P", state=TaskState.NEW)
+        t = Task(
+            task_id="t-cancel", title="Cancel Me", description="D", prompt="P", state=TaskState.NEW
+        )
 
         mock_store = MagicMock()
         mock_store.get = AsyncMock(return_value=t)
@@ -312,6 +328,7 @@ class TestOrchestratorDualReadM4:
 # ==============================================================================
 # 5. EngineeringGovernor Daily Spend & Thread Safety Tests
 # ==============================================================================
+
 
 class TestEngineeringGovernorM4:
     def test_governor_daily_budget_enforcement(self) -> None:
@@ -367,6 +384,7 @@ class TestEngineeringGovernorM4:
 # 6. CppCompiler & BuildSystem Code Staging Tests
 # ==============================================================================
 
+
 class TestCppStagingM4:
     def test_cpp_compiler_stage_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -381,7 +399,9 @@ class TestCppStagingM4:
             assert len(staged) == 2
             assert (Path(tmp_dir) / "src" / "main.cpp").exists()
             assert (Path(tmp_dir) / "src" / "utils.h").exists()
-            assert (Path(tmp_dir) / "src" / "main.cpp").read_text(encoding="utf-8") == files["src/main.cpp"]
+            assert (Path(tmp_dir) / "src" / "main.cpp").read_text(encoding="utf-8") == files[
+                "src/main.cpp"
+            ]
 
     def test_cpp_compiler_stage_code_traversal_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -406,7 +426,9 @@ class TestCppStagingM4:
         assert task.compiler_output is output
         # Crucial check: stderr should NOT complain that main.cpp was not found
         assert "main.cpp: No such file or directory" not in output.stderr
-        assert "cannot find the file specified" not in output.stderr.lower() or output.exit_code != 0
+        assert (
+            "cannot find the file specified" not in output.stderr.lower() or output.exit_code != 0
+        )
 
     @pytest.mark.asyncio
     async def test_startup_compiler_agent_calls_build_system(self) -> None:

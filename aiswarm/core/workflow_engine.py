@@ -372,9 +372,7 @@ class WorkflowEngine:
                         logger.info("self_healing.auto_repair_recompiling", task_id=task.task_id)
                         await compiler.run(task)
                         if task.compiler_output and task.compiler_output.success:
-                            logger.info(
-                                "self_healing.auto_repair_succeeded", task_id=task.task_id
-                            )
+                            logger.info("self_healing.auto_repair_succeeded", task_id=task.task_id)
                             return True
 
             StateMachine.transition(task, TaskState.PROMPTED, "Compile failed", agent="compiler")

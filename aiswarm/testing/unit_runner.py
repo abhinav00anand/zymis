@@ -44,7 +44,9 @@ class UnitRunner:
         code = task.generated_code or ""
         has_files = bool(
             getattr(task, "generated_files", None)
-            or (hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files"))
+            or (
+                hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files")
+            )
         )
         if not code.strip() and not has_files:
             output = TestOutput(
@@ -98,8 +100,16 @@ class UnitRunner:
             # Write all target files to tmp_root with sandbox directory traversal protection
             for target_file, file_content in file_map.items():
                 target_path = Path(target_file)
-                if target_path.is_absolute() or target_file.startswith(("/", "\\")) or bool(target_path.anchor):
-                    target_path = Path(*target_path.parts[1:]) if len(target_path.parts) > 1 else Path(target_path.name)
+                if (
+                    target_path.is_absolute()
+                    or target_file.startswith(("/", "\\"))
+                    or bool(target_path.anchor)
+                ):
+                    target_path = (
+                        Path(*target_path.parts[1:])
+                        if len(target_path.parts) > 1
+                        else Path(target_path.name)
+                    )
                 dest = (tmp_root / target_path).resolve()
                 try:
                     dest.relative_to(tmp_root.resolve())
@@ -211,9 +221,8 @@ class UnitRunner:
 
             # Check if target itself is already a test file
             is_test_file = (
-                (name.startswith("test_") and target_path.suffix == ".py")
-                or name.endswith("_test.py")
-            )
+                name.startswith("test_") and target_path.suffix == ".py"
+            ) or name.endswith("_test.py")
             if is_test_file:
                 if tmp_root and (tmp_root / target).exists():
                     p = str(tmp_root / target)

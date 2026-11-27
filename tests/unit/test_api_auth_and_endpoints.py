@@ -266,7 +266,9 @@ def test_resolve_cors_configuration_wildcard_disables_credentials():
 
 def test_resolve_cors_configuration_custom_origins():
     """Verify that custom comma-separated origins enable credentials without wildcards."""
-    with patch.dict(os.environ, {"ZYMIS_CORS_ORIGINS": "https://dashboard.zymis.ai, https://app.zymis.ai"}):
+    with patch.dict(
+        os.environ, {"ZYMIS_CORS_ORIGINS": "https://dashboard.zymis.ai, https://app.zymis.ai"}
+    ):
         origins, allow_creds = resolve_cors_configuration()
         assert origins == ["https://dashboard.zymis.ai", "https://app.zymis.ai"]
         assert allow_creds is True

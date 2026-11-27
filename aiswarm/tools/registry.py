@@ -76,11 +76,19 @@ class ToolRegistry:
         self._tools: dict[str, ToolSpec] = {}
 
         # Specialized Tool Engines
-        self.code_intel = CodeIntelligenceTools(workspace_root=resolved_root, security_policy=self.security)
+        self.code_intel = CodeIntelligenceTools(
+            workspace_root=resolved_root, security_policy=self.security
+        )
         self.web_browser = WebBrowserTools()
-        self.orchestration = OrchestrationTools(workspace_root=resolved_root, allow_production_spawn=self.allow_production_spawn)
-        self.git_safety = GitSafetyTools(workspace_root=resolved_root, security_policy=self.security)
-        self.sandbox_multimodal = SandboxMultimodalTools(workspace_root=resolved_root, security_policy=self.security)
+        self.orchestration = OrchestrationTools(
+            workspace_root=resolved_root, allow_production_spawn=self.allow_production_spawn
+        )
+        self.git_safety = GitSafetyTools(
+            workspace_root=resolved_root, security_policy=self.security
+        )
+        self.sandbox_multimodal = SandboxMultimodalTools(
+            workspace_root=resolved_root, security_policy=self.security
+        )
 
         self._register_default_tools()
         self._register_extended_tools()
@@ -104,35 +112,57 @@ class ToolRegistry:
         self._register(
             name="codebase_search",
             description="Queries vector embeddings / semantic intent of repository files.",
-            parameters={"type": "object", "properties": {"query": {"type": "string"}, "top_k": {"type": "integer"}}, "required": ["query"]},
-            handler=lambda args: self.code_intel.codebase_search(args.get("query", ""), args.get("top_k", 5)),
+            parameters={
+                "type": "object",
+                "properties": {"query": {"type": "string"}, "top_k": {"type": "integer"}},
+                "required": ["query"],
+            },
+            handler=lambda args: self.code_intel.codebase_search(
+                args.get("query", ""), args.get("top_k", 5)
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="get_file_outline",
             description="Returns structural outline of classes, functions, and imports in a file.",
-            parameters={"type": "object", "properties": {"file_path": {"type": "string"}}, "required": ["file_path"]},
+            parameters={
+                "type": "object",
+                "properties": {"file_path": {"type": "string"}},
+                "required": ["file_path"],
+            },
             handler=lambda args: self.code_intel.get_file_outline(args.get("file_path", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="get_symbols",
             description="Extracts declared functions, classes, and symbols from a file.",
-            parameters={"type": "object", "properties": {"file_path": {"type": "string"}}, "required": ["file_path"]},
+            parameters={
+                "type": "object",
+                "properties": {"file_path": {"type": "string"}},
+                "required": ["file_path"],
+            },
             handler=lambda args: self.code_intel.get_symbols(args.get("file_path", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="go_to_definition",
             description="Locates where a function or class is defined across the workspace.",
-            parameters={"type": "object", "properties": {"symbol_name": {"type": "string"}}, "required": ["symbol_name"]},
+            parameters={
+                "type": "object",
+                "properties": {"symbol_name": {"type": "string"}},
+                "required": ["symbol_name"],
+            },
             handler=lambda args: self.code_intel.go_to_definition(args.get("symbol_name", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="find_references",
             description="Finds references and call sites for a symbol across workspace files.",
-            parameters={"type": "object", "properties": {"symbol_name": {"type": "string"}}, "required": ["symbol_name"]},
+            parameters={
+                "type": "object",
+                "properties": {"symbol_name": {"type": "string"}},
+                "required": ["symbol_name"],
+            },
             handler=lambda args: self.code_intel.find_references(args.get("symbol_name", "")),
             allowed_modes=modes_all,
         )
@@ -148,50 +178,79 @@ class ToolRegistry:
         self._register(
             name="web_search",
             description="Searches live internet and documentation for APIs, errors, or libraries.",
-            parameters={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+            parameters={
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
             handler=lambda args: self.web_browser.web_search(args.get("query", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="fetch_url",
             description="Fetches a web page or documentation URL and returns clean readable markdown/text.",
-            parameters={"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+            parameters={
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
             handler=lambda args: self.web_browser.fetch_url(args.get("url", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="browser_navigate",
             description="Navigates headless browser to a local or remote URL.",
-            parameters={"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+            parameters={
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
             handler=lambda args: self.web_browser.browser_navigate(args.get("url", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="browser_click",
             description="Clicks on a selector or UI element in browser view.",
-            parameters={"type": "object", "properties": {"selector": {"type": "string"}}, "required": ["selector"]},
+            parameters={
+                "type": "object",
+                "properties": {"selector": {"type": "string"}},
+                "required": ["selector"],
+            },
             handler=lambda args: self.web_browser.browser_click(args.get("selector", "")),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="browser_type",
             description="Types text into an input element in browser view.",
-            parameters={"type": "object", "properties": {"selector": {"type": "string"}, "text": {"type": "string"}}, "required": ["selector", "text"]},
-            handler=lambda args: self.web_browser.browser_type(args.get("selector", ""), args.get("text", "")),
+            parameters={
+                "type": "object",
+                "properties": {"selector": {"type": "string"}, "text": {"type": "string"}},
+                "required": ["selector", "text"],
+            },
+            handler=lambda args: self.web_browser.browser_type(
+                args.get("selector", ""), args.get("text", "")
+            ),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="browser_scroll",
             description="Scrolls viewport in headless browser.",
-            parameters={"type": "object", "properties": {"direction": {"type": "string"}, "amount": {"type": "integer"}}},
-            handler=lambda args: self.web_browser.browser_scroll(args.get("direction", "down"), args.get("amount", 500)),
+            parameters={
+                "type": "object",
+                "properties": {"direction": {"type": "string"}, "amount": {"type": "integer"}},
+            },
+            handler=lambda args: self.web_browser.browser_scroll(
+                args.get("direction", "down"), args.get("amount", 500)
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="take_screenshot",
             description="Captures page screenshot for visual verification.",
             parameters={"type": "object", "properties": {"output_path": {"type": "string"}}},
-            handler=lambda args: self.web_browser.take_screenshot(args.get("output_path", "screenshot.png")),
+            handler=lambda args: self.web_browser.take_screenshot(
+                args.get("output_path", "screenshot.png")
+            ),
             allowed_modes=modes_all,
         )
         self._register(
@@ -213,49 +272,90 @@ class ToolRegistry:
         self._register(
             name="todo_write",
             description="Creates, updates, and checks off structured task implementation lists.",
-            parameters={"type": "object", "properties": {"tasks": {"description": "List of task objects or string"}}, "required": ["tasks"]},
+            parameters={
+                "type": "object",
+                "properties": {"tasks": {"description": "List of task objects or string"}},
+                "required": ["tasks"],
+            },
             handler=lambda args: self.orchestration.todo_write(args.get("tasks", [])),
             allowed_modes=modes_all,
         )
         self._register(
             name="spawn_subagent",
             description="Spins up an isolated subagent for task delegation (authorized in --production mode).",
-            parameters={"type": "object", "properties": {"role": {"type": "string"}, "instruction": {"type": "string"}}, "required": ["role", "instruction"]},
-            handler=lambda args: self.orchestration.spawn_subagent(args.get("role", ""), args.get("instruction", "")),
+            parameters={
+                "type": "object",
+                "properties": {"role": {"type": "string"}, "instruction": {"type": "string"}},
+                "required": ["role", "instruction"],
+            },
+            handler=lambda args: self.orchestration.spawn_subagent(
+                args.get("role", ""), args.get("instruction", "")
+            ),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="update_memory",
             description="Stores persistent user preferences or architectural decisions across sessions.",
-            parameters={"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}}, "required": ["key", "value"]},
-            handler=lambda args: self.orchestration.update_memory(args.get("key", ""), args.get("value", "")),
+            parameters={
+                "type": "object",
+                "properties": {"key": {"type": "string"}, "value": {"type": "string"}},
+                "required": ["key", "value"],
+            },
+            handler=lambda args: self.orchestration.update_memory(
+                args.get("key", ""), args.get("value", "")
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="save_artifact",
             description="Saves a permanent walkthrough or specification artifact to .zymis/artifacts.",
-            parameters={"type": "object", "properties": {"name": {"type": "string"}, "content": {"type": "string"}}, "required": ["name", "content"]},
-            handler=lambda args: self.orchestration.save_artifact(args.get("name", ""), args.get("content", "")),
+            parameters={
+                "type": "object",
+                "properties": {"name": {"type": "string"}, "content": {"type": "string"}},
+                "required": ["name", "content"],
+            },
+            handler=lambda args: self.orchestration.save_artifact(
+                args.get("name", ""), args.get("content", "")
+            ),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="ask_user",
             description="Prompts human user with structured questions or approval requests.",
-            parameters={"type": "object", "properties": {"question": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}}, "required": ["question"]},
-            handler=lambda args: self.orchestration.ask_user(args.get("question", ""), args.get("options")),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["question"],
+            },
+            handler=lambda args: self.orchestration.ask_user(
+                args.get("question", ""), args.get("options")
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="notebook_scratchpad",
             description="Transient key-value scratchpad memory for findings during long tasks.",
-            parameters={"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}}, "required": ["key"]},
-            handler=lambda args: self.orchestration.notebook_scratchpad(args.get("key", ""), args.get("value")),
+            parameters={
+                "type": "object",
+                "properties": {"key": {"type": "string"}, "value": {"type": "string"}},
+                "required": ["key"],
+            },
+            handler=lambda args: self.orchestration.notebook_scratchpad(
+                args.get("key", ""), args.get("value")
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="compress_context",
             description="Compacts past tool traces and frees up context window tokens.",
-            parameters={"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]},
+            parameters={
+                "type": "object",
+                "properties": {"summary": {"type": "string"}},
+                "required": ["summary"],
+            },
             handler=lambda args: self.orchestration.compress_context(args.get("summary", "")),
             allowed_modes=modes_all,
         )
@@ -271,56 +371,94 @@ class ToolRegistry:
         self._register(
             name="git_blame",
             description="Inspects line-by-line commit blame on a file.",
-            parameters={"type": "object", "properties": {"file_path": {"type": "string"}, "lines": {"type": "string"}}, "required": ["file_path"]},
-            handler=lambda args: self.git_safety.git_blame(args.get("file_path", ""), args.get("lines")),
+            parameters={
+                "type": "object",
+                "properties": {"file_path": {"type": "string"}, "lines": {"type": "string"}},
+                "required": ["file_path"],
+            },
+            handler=lambda args: self.git_safety.git_blame(
+                args.get("file_path", ""), args.get("lines")
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="git_log_file",
             description="Returns recent commit history for a file.",
-            parameters={"type": "object", "properties": {"file_path": {"type": "string"}, "max_count": {"type": "integer"}}, "required": ["file_path"]},
-            handler=lambda args: self.git_safety.git_log_file(args.get("file_path", ""), args.get("max_count", 5)),
+            parameters={
+                "type": "object",
+                "properties": {"file_path": {"type": "string"}, "max_count": {"type": "integer"}},
+                "required": ["file_path"],
+            },
+            handler=lambda args: self.git_safety.git_log_file(
+                args.get("file_path", ""), args.get("max_count", 5)
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="create_checkpoint",
             description="Creates a safe workspace snapshot/checkpoint before risky edits.",
-            parameters={"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+            parameters={
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            },
             handler=lambda args: self.git_safety.create_checkpoint(args.get("name", "")),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="revert_to_checkpoint",
             description="Rolls back workspace state to a previously saved checkpoint.",
-            parameters={"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+            parameters={
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            },
             handler=lambda args: self.git_safety.revert_to_checkpoint(args.get("name", "")),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="validate_syntax",
             description="Runs instant in-process syntax validation on an edited file.",
-            parameters={"type": "object", "properties": {"file_path": {"type": "string"}}, "required": ["file_path"]},
+            parameters={
+                "type": "object",
+                "properties": {"file_path": {"type": "string"}},
+                "required": ["file_path"],
+            },
             handler=lambda args: self.git_safety.validate_syntax(args.get("file_path", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="start_background_process",
             description="Starts long-running dev servers or watchers in the background.",
-            parameters={"type": "object", "properties": {"command": {"type": "string"}, "name": {"type": "string"}}, "required": ["command"]},
-            handler=lambda args: self.git_safety.start_background_process(args.get("command", ""), args.get("name")),
+            parameters={
+                "type": "object",
+                "properties": {"command": {"type": "string"}, "name": {"type": "string"}},
+                "required": ["command"],
+            },
+            handler=lambda args: self.git_safety.start_background_process(
+                args.get("command", ""), args.get("name")
+            ),
             allowed_modes=modes_surgical,
         )
         self._register(
             name="read_process_logs",
             description="Reads stdout/stderr log buffer from a running background server.",
-            parameters={"type": "object", "properties": {"proc_id": {"type": "string"}}, "required": ["proc_id"]},
+            parameters={
+                "type": "object",
+                "properties": {"proc_id": {"type": "string"}},
+                "required": ["proc_id"],
+            },
             handler=lambda args: self.git_safety.read_process_logs(args.get("proc_id", "")),
             allowed_modes=modes_all,
         )
         self._register(
             name="kill_process",
             description="Cleanly terminates a running background process by id.",
-            parameters={"type": "object", "properties": {"proc_id": {"type": "string"}}, "required": ["proc_id"]},
+            parameters={
+                "type": "object",
+                "properties": {"proc_id": {"type": "string"}},
+                "required": ["proc_id"],
+            },
             handler=lambda args: self.git_safety.kill_process(args.get("proc_id", "")),
             allowed_modes=modes_surgical,
         )
@@ -329,14 +467,27 @@ class ToolRegistry:
         self._register(
             name="execute_python_sandbox",
             description="Executes a temporary Python script in an isolated directory without modifying workspace.",
-            parameters={"type": "object", "properties": {"script_code": {"type": "string"}, "timeout_seconds": {"type": "integer"}}, "required": ["script_code"]},
-            handler=lambda args: self.sandbox_multimodal.execute_python_sandbox(args.get("script_code", ""), args.get("timeout_seconds", 15)),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "script_code": {"type": "string"},
+                    "timeout_seconds": {"type": "integer"},
+                },
+                "required": ["script_code"],
+            },
+            handler=lambda args: self.sandbox_multimodal.execute_python_sandbox(
+                args.get("script_code", ""), args.get("timeout_seconds", 15)
+            ),
             allowed_modes=modes_all,
         )
         self._register(
             name="view_image",
             description="Loads local image or mockup into model vision context.",
-            parameters={"type": "object", "properties": {"file_path": {"type": "string"}}, "required": ["file_path"]},
+            parameters={
+                "type": "object",
+                "properties": {"file_path": {"type": "string"}},
+                "required": ["file_path"],
+            },
             handler=lambda args: self.sandbox_multimodal.view_image(args.get("file_path", "")),
             allowed_modes=modes_all,
         )
@@ -474,7 +625,9 @@ class ToolRegistry:
             )
         except ToolSecurityError as exc:
             logger.warning("tool.security_violation", tool=name, error=str(exc))
-            err_code = getattr(exc, "error_code", None) or getattr(exc, "code", ToolErrorCode.PERMISSION_DENIED.value)
+            err_code = getattr(exc, "error_code", None) or getattr(
+                exc, "code", ToolErrorCode.PERMISSION_DENIED.value
+            )
             result = ToolResult(
                 tool_name=name,
                 success=False,

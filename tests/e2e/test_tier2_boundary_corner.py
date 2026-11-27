@@ -12,11 +12,8 @@ Coverage: >= 28 comprehensive boundary & corner tests.
 
 from __future__ import annotations
 
-import asyncio
-import os
 import subprocess
 import sys
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -29,7 +26,6 @@ from aiswarm.agents.boss.agent import BossAgent
 from aiswarm.core.force_merge import ForceMergeOperator
 from aiswarm.core.merge_controller import MergeController, MergeGateError
 from aiswarm.core.orchestrator import Orchestrator
-from aiswarm.core.state_machine import StateMachine
 from aiswarm.llm.adapter import LLMResponse
 from aiswarm.llm.viento import VientoAdapter
 from aiswarm.rag.repository_indexer import RepositoryIndexer
@@ -38,7 +34,6 @@ from aiswarm.schemas.task import (
     CriticReview,
     ReviewDecision,
     Task,
-    TaskPriority,
     TaskState,
     TestOutput,
 )
@@ -170,16 +165,22 @@ async def test_f1_t2_rag_indexer_scrubs_embedded_secrets(
     assert any("settings.py" in p for p in spy_retriever.indexed_files)
     stored = next(v for k, v in spy_retriever.indexed_files.items() if "settings.py" in k)
     # Check that raw credential patterns are not stored in plain text
-    assert "sk-ant-api03" not in stored or "***REDACTED***" in stored or "[REDACTED" in stored or "AKIAIOSFODNN7EXAMPLE" not in stored
+    assert (
+        "sk-ant-api03" not in stored
+        or "***REDACTED***" in stored
+        or "[REDACTED" in stored
+        or "AKIAIOSFODNN7EXAMPLE" not in stored
+    )
 
 
 def test_f1_t2_cors_wildcard_disallows_credentials(isolated_env: dict[str, str]) -> None:
     """When ZYMIS_CORS_ORIGINS contains '*', allow_credentials must evaluate to False."""
-    from apps.api.main import _DEFAULT_CORS_ORIGINS
 
     origins = ["*"]
     allow_cred = "*" not in origins
-    assert allow_cred is False, "allow_credentials must be False when wildcard '*' is in allowed origins"
+    assert allow_cred is False, (
+        "allow_credentials must be False when wildcard '*' is in allowed origins"
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -198,8 +199,12 @@ def test_f2_t2_quorum_exact_half_tie(task_factory: Any) -> None:
     # 2 critics: 1 approve, 1 reject -> False
     task_2 = task_factory(
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="sec", decision=ReviewDecision.REJECT, score=40, production_ready=False),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True
+            ),
+            CriticReview(
+                critic_role="sec", decision=ReviewDecision.REJECT, score=40, production_ready=False
+            ),
         ]
     )
     assert task_2.is_approved() is False, "1 out of 2 approvals is a tie (50%), not a majority"
@@ -207,10 +212,18 @@ def test_f2_t2_quorum_exact_half_tie(task_factory: Any) -> None:
     # 4 critics: 2 approve, 2 reject -> False
     task_4 = task_factory(
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="perf", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="sec", decision=ReviewDecision.REJECT, score=40, production_ready=False),
-            CriticReview(critic_role="rel", decision=ReviewDecision.REJECT, score=45, production_ready=False),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, score=85, production_ready=True
+            ),
+            CriticReview(
+                critic_role="perf", decision=ReviewDecision.APPROVE, score=85, production_ready=True
+            ),
+            CriticReview(
+                critic_role="sec", decision=ReviewDecision.REJECT, score=40, production_ready=False
+            ),
+            CriticReview(
+                critic_role="rel", decision=ReviewDecision.REJECT, score=45, production_ready=False
+            ),
         ]
     )
     assert task_4.is_approved() is False, "2 out of 4 approvals is a tie (50%), not a majority"
@@ -227,13 +240,48 @@ async def test_f2_t2_security_veto_unconditional_override(
         target_files=["safe.py"],
         generated_code="print('safe')",
         reviews=[
-            CriticReview(critic_role="architecture", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="performance", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="testing", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="reliability", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="maintainability", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="documentation", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="style", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
+            CriticReview(
+                critic_role="architecture",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="performance",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="testing",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="reliability",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="maintainability",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="documentation",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="style",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
             CriticReview(
                 critic_role="security",
                 decision=ReviewDecision.REJECT,
@@ -256,12 +304,24 @@ def test_f2_t2_critic_review_history_deduplication(task_factory: Any) -> None:
     task = task_factory(
         reviews=[
             # Round 1: security critic rejects
-            CriticReview(critic_role="security", decision=ReviewDecision.REJECT, score=30, production_ready=False),
+            CriticReview(
+                critic_role="security",
+                decision=ReviewDecision.REJECT,
+                score=30,
+                production_ready=False,
+            ),
             # Round 2: coder fixes issues, security critic approves
-            CriticReview(critic_role="security", decision=ReviewDecision.APPROVE, score=95, production_ready=True),
+            CriticReview(
+                critic_role="security",
+                decision=ReviewDecision.APPROVE,
+                score=95,
+                production_ready=True,
+            ),
         ]
     )
-    assert task.is_security_vetoed() is False, "Outdated security veto should be superseded by latest review"
+    assert task.is_security_vetoed() is False, (
+        "Outdated security veto should be superseded by latest review"
+    )
     assert task.is_approved() is True
 
 
@@ -353,7 +413,9 @@ async def test_f3_t2_numeric_equivalence_failure_blocks_merge(
         generated_code="def fft(): pass",
         state=TaskState.BENCHMARKED,
         reviews=[
-            CriticReview(critic_role="arch", decision=ReviewDecision.APPROVE, production_ready=True),
+            CriticReview(
+                critic_role="arch", decision=ReviewDecision.APPROVE, production_ready=True
+            ),
             CriticReview(critic_role="sec", decision=ReviewDecision.APPROVE, production_ready=True),
         ],
         compiler_output=CompilerOutput(success=True, exit_code=0),
@@ -366,13 +428,7 @@ async def test_f3_t2_numeric_equivalence_failure_blocks_merge(
 
 def test_f3_t2_demarcation_markdown_fence_cleaning() -> None:
     """Demarcated file blocks wrapped in markdown fences ```python ... ``` must be cleaned."""
-    raw = (
-        "### FILE: lib/calc.py\r\n"
-        "```python\r\n"
-        "def add(a, b):\r\n"
-        "    return a + b\r\n"
-        "```\r\n"
-    )
+    raw = "### FILE: lib/calc.py\r\n```python\r\ndef add(a, b):\r\n    return a + b\r\n```\r\n"
     parsed = MergeController._parse_multi_file_code(raw, ["lib/calc.py"])
     assert "lib/calc.py" in parsed
     clean_code = parsed["lib/calc.py"]
@@ -456,7 +512,9 @@ def test_f4_t2_cli_review_task_with_no_reviews(
     assert "No reviews" in result.output or "Critic Reviews" in result.output
 
 
-def test_f4_t2_viento_adapter_placeholder_key_reports_unavailable(isolated_env: dict[str, str]) -> None:
+def test_f4_t2_viento_adapter_placeholder_key_reports_unavailable(
+    isolated_env: dict[str, str],
+) -> None:
     """VientoAdapter with default placeholder key 'vnt_tmp_default_key' must report unavailable."""
     isolated_env.pop("VIENTO_API_KEY", None)
     isolated_env.pop("VIENTO_BOOTSTRAP_KEY", None)
@@ -471,7 +529,9 @@ def test_f4_t2_viento_adapter_placeholder_key_reports_unavailable(isolated_env: 
 def test_f4_t2_cli_run_invalid_priority_option(cli_runner: CliRunner) -> None:
     """CLI run command must reject invalid priority values during option parsing."""
     result = cli_runner.invoke(cli_app, ["run", "Task", "--priority", "SUPER_CRITICAL"])
-    assert result.exit_code in (1, 2), "Expected CLI option validation failure with exit code 1 or 2"
+    assert result.exit_code in (1, 2), (
+        "Expected CLI option validation failure with exit code 1 or 2"
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -544,6 +604,7 @@ def test_f5_t2_governor_thread_safe_concurrent_spend() -> None:
 @pytest.mark.asyncio
 async def test_f5_t2_orchestrator_list_tasks_merges_store_and_memory(task_factory: Any) -> None:
     """Orchestrator.list_tasks must combine tasks from persistent task store and in-memory cache."""
+
     class MockTaskStore:
         def __init__(self) -> None:
             self.tasks: dict[str, Task] = {}

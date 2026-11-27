@@ -227,7 +227,9 @@ async def get_audit_log(_token: str = Depends(verify_token)) -> list[dict[str, A
     ]
 
 
-@app.post("/tasks", response_model=TaskSummary, tags=["tasks"], dependencies=[Depends(verify_token)])
+@app.post(
+    "/tasks", response_model=TaskSummary, tags=["tasks"], dependencies=[Depends(verify_token)]
+)
 async def create_task(
     req: CreateTaskRequest,
     orc: Any = Depends(get_orchestrator),
@@ -247,7 +249,9 @@ async def create_task(
     return _to_summary(submitted)
 
 
-@app.get("/tasks", response_model=list[TaskSummary], tags=["tasks"], dependencies=[Depends(verify_token)])
+@app.get(
+    "/tasks", response_model=list[TaskSummary], tags=["tasks"], dependencies=[Depends(verify_token)]
+)
 async def list_tasks(
     state: str | None = None,
     orc: Any = Depends(get_orchestrator),
@@ -258,7 +262,12 @@ async def list_tasks(
     return [_to_summary(t) for t in tasks]
 
 
-@app.get("/tasks/{task_id}", response_model=dict[str, Any], tags=["tasks"], dependencies=[Depends(verify_token)])
+@app.get(
+    "/tasks/{task_id}",
+    response_model=dict[str, Any],
+    tags=["tasks"],
+    dependencies=[Depends(verify_token)],
+)
 async def get_task(
     task_id: str,
     orc: Any = Depends(get_orchestrator),

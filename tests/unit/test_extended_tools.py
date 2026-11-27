@@ -12,7 +12,6 @@ from __future__ import annotations
 from pathlib import Path
 import pytest
 
-from aiswarm.tools.base import ToolAccessMode
 from aiswarm.tools.registry import ToolRegistry
 
 
@@ -64,13 +63,17 @@ async def test_code_intelligence_tools(tmp_path: Path) -> None:
 async def test_spawn_subagent_production_guard(tmp_path: Path) -> None:
     # Default: allow_production_spawn=False -> denied
     registry_normal = ToolRegistry(tmp_path, allow_production_spawn=False)
-    res_denied = await registry_normal.execute("spawn_subagent", {"role": "tester", "instruction": "run tests"})
+    res_denied = await registry_normal.execute(
+        "spawn_subagent", {"role": "tester", "instruction": "run tests"}
+    )
     assert res_denied.success is False
     assert "restricted" in res_denied.error.lower()
 
     # With production authorized -> allowed
     registry_prod = ToolRegistry(tmp_path, allow_production_spawn=True)
-    res_allowed = await registry_prod.execute("spawn_subagent", {"role": "tester", "instruction": "run tests"})
+    res_allowed = await registry_prod.execute(
+        "spawn_subagent", {"role": "tester", "instruction": "run tests"}
+    )
     assert res_allowed.success is True
     assert "subagent-1" in res_allowed.output
 

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 import tempfile
 import pytest
 
-from aiswarm.schemas.task import Task, TaskClass, TaskState, TestOutput
+from aiswarm.schemas.task import Task, TaskClass, TestOutput
 from aiswarm.testing.unit_runner import UnitRunner
 
 
@@ -54,18 +53,13 @@ async def test_unit_runner_single_file_execution_and_pass(tmp_path):
     test_dir.mkdir(parents=True, exist_ok=True)
     test_file = test_dir / "test_calculator.py"
     test_file.write_text(
-        "def test_add():\n"
-        "    from calculator import add\n"
-        "    assert add(2, 3) == 5\n",
+        "def test_add():\n    from calculator import add\n    assert add(2, 3) == 5\n",
         encoding="utf-8",
     )
 
     runner = UnitRunner(repo_root=str(tmp_path))
     task = _make_task(target_files=["calculator.py"])
-    task.generated_code = (
-        "def add(a: int, b: int) -> int:\n"
-        "    return a + b\n"
-    )
+    task.generated_code = "def add(a: int, b: int) -> int:\n    return a + b\n"
 
     output = await runner.run(task)
     assert output.success is True
@@ -81,18 +75,13 @@ async def test_unit_runner_single_file_test_failure(tmp_path):
     test_dir.mkdir(parents=True, exist_ok=True)
     test_file = test_dir / "test_buggy.py"
     test_file.write_text(
-        "def test_subtract():\n"
-        "    from buggy import sub\n"
-        "    assert sub(10, 4) == 6\n",
+        "def test_subtract():\n    from buggy import sub\n    assert sub(10, 4) == 6\n",
         encoding="utf-8",
     )
 
     runner = UnitRunner(repo_root=str(tmp_path))
     task = _make_task(target_files=["buggy.py"])
-    task.generated_code = (
-        "def sub(a: int, b: int) -> int:\n"
-        "    return a + b  # Intentional bug\n"
-    )
+    task.generated_code = "def sub(a: int, b: int) -> int:\n    return a + b  # Intentional bug\n"
 
     output = await runner.run(task)
     assert output.success is False
@@ -161,17 +150,13 @@ async def test_unit_runner_metadata_generated_files(tmp_path):
     test_dir.mkdir(parents=True, exist_ok=True)
     test_file = test_dir / "test_config.py"
     test_file.write_text(
-        "def test_config():\n"
-        "    from config import get_val\n"
-        "    assert get_val() == 99\n",
+        "def test_config():\n    from config import get_val\n    assert get_val() == 99\n",
         encoding="utf-8",
     )
 
     runner = UnitRunner(repo_root=str(tmp_path))
     task = _make_task(target_files=["config.py"])
-    task.metadata["generated_files"] = {
-        "config.py": "def get_val() -> int:\n    return 99\n"
-    }
+    task.metadata["generated_files"] = {"config.py": "def get_val() -> int:\n    return 99\n"}
 
     output = await runner.run(task)
     assert output.success is True
@@ -185,9 +170,7 @@ async def test_unit_runner_sandbox_isolation_and_no_premature_repo_writes(tmp_pa
     test_dir.mkdir(parents=True, exist_ok=True)
     test_file = test_dir / "test_isolated.py"
     test_file.write_text(
-        "def test_isolated():\n"
-        "    from isolated import val\n"
-        "    assert val == 100\n",
+        "def test_isolated():\n    from isolated import val\n    assert val == 100\n",
         encoding="utf-8",
     )
 
@@ -211,9 +194,7 @@ async def test_unit_runner_temporary_directory_cleanup(tmp_path, monkeypatch):
     test_dir.mkdir(parents=True, exist_ok=True)
     test_file = test_dir / "test_clean.py"
     test_file.write_text(
-        "def test_clean():\n"
-        "    from clean import ok\n"
-        "    assert ok() is True\n",
+        "def test_clean():\n    from clean import ok\n    assert ok() is True\n",
         encoding="utf-8",
     )
 
@@ -243,10 +224,7 @@ async def test_unit_runner_discovers_and_executes_target_test_file(tmp_path):
     """Verify target_files=['test_calc.py'] discovers and executes the test file directly."""
     runner = UnitRunner(repo_root=str(tmp_path))
     task = _make_task(target_files=["test_calc.py"])
-    task.generated_code = (
-        "def test_addition():\n"
-        "    assert 1 + 1 == 2\n"
-    )
+    task.generated_code = "def test_addition():\n    assert 1 + 1 == 2\n"
 
     output = await runner.run(task)
     assert output.success is True

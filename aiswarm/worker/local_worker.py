@@ -57,7 +57,9 @@ class LocalWorker:
 
         # Write code to temp file
         suffix = {"python": ".py", "cpp": ".cpp", "rust": ".rs"}.get(payload.language, ".py")
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False, mode="w", encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile(
+            suffix=suffix, delete=False, mode="w", encoding="utf-8"
+        ) as f:
             f.write(payload.code)
             code_path = Path(f.name)
 

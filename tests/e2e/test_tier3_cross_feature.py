@@ -14,7 +14,6 @@ Coverage: >= 6 complex cross-feature integration tests.
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -30,19 +29,16 @@ from aiswarm.core.state_machine import StateMachine
 from aiswarm.llm.adapter import LLMResponse
 from aiswarm.schemas.routing import ExecutionMode
 from aiswarm.schemas.task import (
-    BenchmarkOutput,
     CompilerOutput,
     CriticReview,
     ReviewDecision,
     Task,
-    TaskPriority,
     TaskState,
     TestOutput,
 )
 from aiswarm.security.audit import get_audit_ledger
 from aiswarm.security.governor import EngineeringGovernor, PolicyViolationError
 from aiswarm.testing.unit_runner import UnitRunner
-from aiswarm.utils.hashing import sha256_hex
 from aiswarm.worker.dispatcher import JobPayload
 from aiswarm.worker.local_worker import LocalWorker
 from apps.cli.main import app as cli_app
@@ -65,9 +61,24 @@ async def test_t3_consensus_and_merge_controller_pipeline(
         generated_code=code,
         state=TaskState.BENCHMARKED,
         reviews=[
-            CriticReview(critic_role="architecture", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="performance", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="security", decision=ReviewDecision.APPROVE, score=95, production_ready=True),
+            CriticReview(
+                critic_role="architecture",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="performance",
+                decision=ReviewDecision.APPROVE,
+                score=85,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="security",
+                decision=ReviewDecision.APPROVE,
+                score=95,
+                production_ready=True,
+            ),
         ],
         compiler_output=CompilerOutput(success=True, exit_code=0),
         test_output=TestOutput(success=True, passed=4, total=4, numeric_passed=True),
@@ -83,9 +94,25 @@ async def test_t3_consensus_and_merge_controller_pipeline(
         generated_code="import os; os.system('echo hi')\n",
         state=TaskState.BENCHMARKED,
         reviews=[
-            CriticReview(critic_role="architecture", decision=ReviewDecision.APPROVE, score=90, production_ready=True),
-            CriticReview(critic_role="performance", decision=ReviewDecision.APPROVE, score=85, production_ready=True),
-            CriticReview(critic_role="security", decision=ReviewDecision.REJECT, score=20, fatal_flaw="Unsanitized shell execution", production_ready=False),
+            CriticReview(
+                critic_role="architecture",
+                decision=ReviewDecision.APPROVE,
+                score=90,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="performance",
+                decision=ReviewDecision.APPROVE,
+                score=85,
+                production_ready=True,
+            ),
+            CriticReview(
+                critic_role="security",
+                decision=ReviewDecision.REJECT,
+                score=20,
+                fatal_flaw="Unsanitized shell execution",
+                production_ready=False,
+            ),
         ],
         compiler_output=CompilerOutput(success=True, exit_code=0),
         test_output=TestOutput(success=True, passed=4, total=4, numeric_passed=True),
@@ -117,7 +144,7 @@ async def test_t3_self_healing_and_multi_file_recovery(
     )
     # Unit runner stages in sandbox and detects syntax failure
     runner = UnitRunner(repo_root=str(tmp_path))
-    res1 = await runner.run(task)
+    await runner.run(task)
     # Record retry
     task.retry_count += 1
     assert task.retry_count == 1
@@ -131,8 +158,12 @@ async def test_t3_self_healing_and_multi_file_recovery(
     }
     task.state = TaskState.BENCHMARKED
     task.reviews = [
-        CriticReview(critic_role="architecture", decision=ReviewDecision.APPROVE, production_ready=True),
-        CriticReview(critic_role="security", decision=ReviewDecision.APPROVE, production_ready=True),
+        CriticReview(
+            critic_role="architecture", decision=ReviewDecision.APPROVE, production_ready=True
+        ),
+        CriticReview(
+            critic_role="security", decision=ReviewDecision.APPROVE, production_ready=True
+        ),
     ]
     task.compiler_output = CompilerOutput(success=True, exit_code=0)
     task.test_output = TestOutput(success=True, passed=2, total=2, numeric_passed=True)
@@ -184,7 +215,9 @@ async def test_t3_deadlock_escalation_to_force_merge(
 
     # Operator invokes break-glass force-merge
     op = ForceMergeOperator(repo_root=str(tmp_path))
-    await op.force_merge(task, reason="Lead engineer approved break-glass emergency deployment", operator="lead_ops")
+    await op.force_merge(
+        task, reason="Lead engineer approved break-glass emergency deployment", operator="lead_ops"
+    )
 
     assert task.state == TaskState.MERGED
     assert task.merged is True
@@ -215,6 +248,7 @@ async def test_t3_fast_route_critic_bypass_direct_merge(
         generated_code=code,
         state=TaskState.GENERATED,
     )
+
     class FastRouteDecision:
         route = ExecutionMode.FAST
 
@@ -242,6 +276,7 @@ async def test_t3_worker_task_store_orchestrator_pipeline(task_factory: Any) -> 
     LocalWorker (F5) <-> Task Store (F5) <-> Orchestrator (F5):
     Verifies that worker execution updates task state and synchronizes with the task store.
     """
+
     class InMemoryStore:
         def __init__(self) -> None:
             self._store: dict[str, Task] = {}
@@ -268,8 +303,12 @@ async def test_t3_worker_task_store_orchestrator_pipeline(task_factory: Any) -> 
     assert result["compile_success"] is True
 
     # Transition state and save to persistent store
-    StateMachine.transition(task, TaskState.GENERATED, reason="Worker generated code", agent="local_worker")
-    StateMachine.transition(task, TaskState.COMPILED, reason="Worker compiled payload", agent="local_worker")
+    StateMachine.transition(
+        task, TaskState.GENERATED, reason="Worker generated code", agent="local_worker"
+    )
+    StateMachine.transition(
+        task, TaskState.COMPILED, reason="Worker compiled payload", agent="local_worker"
+    )
     await store.save(task)
 
     # Orchestrator reads from store and confirms sync

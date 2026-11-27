@@ -15,12 +15,9 @@ from __future__ import annotations
 
 import ast
 import asyncio
-import os
-import signal
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 from aiswarm.tools.base import ToolErrorCode, ToolResult
 from aiswarm.tools.security import WorkspaceSecurityPolicy
@@ -32,9 +29,13 @@ logger = get_logger(__name__)
 class GitSafetyTools:
     """Provides git inspection, undo checkpoints, syntax guard, and background process control."""
 
-    def __init__(self, workspace_root: Path, security_policy: WorkspaceSecurityPolicy | None = None) -> None:
+    def __init__(
+        self, workspace_root: Path, security_policy: WorkspaceSecurityPolicy | None = None
+    ) -> None:
         self.workspace_root = workspace_root.resolve()
-        self.security = security_policy or WorkspaceSecurityPolicy(workspace_root=self.workspace_root)
+        self.security = security_policy or WorkspaceSecurityPolicy(
+            workspace_root=self.workspace_root
+        )
         self._background_procs: dict[str, asyncio.subprocess.Process] = {}
         self._proc_logs: dict[str, list[str]] = {}
         self._checkpoints: dict[str, str] = {}
@@ -99,7 +100,9 @@ class GitSafetyTools:
         cmd.append(str(target))
 
         try:
-            res = subprocess.run(cmd, cwd=self.workspace_root, capture_output=True, text=True, timeout=10)
+            res = subprocess.run(
+                cmd, cwd=self.workspace_root, capture_output=True, text=True, timeout=10
+            )
             return ToolResult(
                 tool_name="git_blame",
                 success=res.returncode == 0,
@@ -107,7 +110,13 @@ class GitSafetyTools:
                 error=None if res.returncode == 0 else res.stderr,
             )
         except Exception as e:
-            return ToolResult(tool_name="git_blame", success=False, output="", error=str(e), metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value})
+            return ToolResult(
+                tool_name="git_blame",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value},
+            )
 
     async def git_log_file(self, file_path: str, max_count: int = 5) -> ToolResult:
         """Returns recent commit log for a file."""
@@ -144,7 +153,13 @@ class GitSafetyTools:
                 output=res.stdout if res.returncode == 0 else res.stderr,
             )
         except Exception as e:
-            return ToolResult(tool_name="git_log_file", success=False, output="", error=str(e), metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value})
+            return ToolResult(
+                tool_name="git_log_file",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value},
+            )
 
     async def create_checkpoint(self, name: str) -> ToolResult:
         """Creates an undo checkpoint of the current workspace state."""
@@ -166,7 +181,13 @@ class GitSafetyTools:
                 metadata={"name": name, "commit": self._checkpoints[name]},
             )
         except Exception as e:
-            return ToolResult(tool_name="create_checkpoint", success=False, output="", error=str(e), metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value})
+            return ToolResult(
+                tool_name="create_checkpoint",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value},
+            )
 
     async def revert_to_checkpoint(self, name: str) -> ToolResult:
         """Reverts uncommitted changes back to a named checkpoint."""
@@ -188,7 +209,13 @@ class GitSafetyTools:
                 metadata={"name": name},
             )
         except Exception as e:
-            return ToolResult(tool_name="revert_to_checkpoint", success=False, output="", error=str(e), metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value})
+            return ToolResult(
+                tool_name="revert_to_checkpoint",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value},
+            )
 
     async def validate_syntax(self, file_path: str) -> ToolResult:
         """Runs fast in-process syntax check immediately after an edit."""
@@ -213,7 +240,9 @@ class GitSafetyTools:
 
         if target.suffix == ".py":
             try:
-                ast.parse(target.read_text(encoding="utf-8", errors="replace"), filename=str(target))
+                ast.parse(
+                    target.read_text(encoding="utf-8", errors="replace"), filename=str(target)
+                )
                 return ToolResult(
                     tool_name="validate_syntax",
                     success=True,
@@ -256,13 +285,25 @@ class GitSafetyTools:
                 metadata={"proc_id": proc_id, "pid": proc.pid},
             )
         except Exception as e:
-            return ToolResult(tool_name="start_background_process", success=False, output="", error=str(e), metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value})
+            return ToolResult(
+                tool_name="start_background_process",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value},
+            )
 
     async def read_process_logs(self, proc_id: str) -> ToolResult:
         """Reads latest logs from a background process."""
         proc = self._background_procs.get(proc_id)
         if not proc:
-            return ToolResult(tool_name="read_process_logs", success=False, output="", error=f"Process '{proc_id}' not found.", metadata={"error_code": ToolErrorCode.FILE_NOT_FOUND.value})
+            return ToolResult(
+                tool_name="read_process_logs",
+                success=False,
+                output="",
+                error=f"Process '{proc_id}' not found.",
+                metadata={"error_code": ToolErrorCode.FILE_NOT_FOUND.value},
+            )
 
         logs = self._proc_logs.get(proc_id, [])
         return ToolResult(
@@ -276,7 +317,13 @@ class GitSafetyTools:
         """Cleanly terminates a running background server."""
         proc = self._background_procs.get(proc_id)
         if not proc:
-            return ToolResult(tool_name="kill_process", success=False, output="", error=f"Process '{proc_id}' not found.", metadata={"error_code": ToolErrorCode.FILE_NOT_FOUND.value})
+            return ToolResult(
+                tool_name="kill_process",
+                success=False,
+                output="",
+                error=f"Process '{proc_id}' not found.",
+                metadata={"error_code": ToolErrorCode.FILE_NOT_FOUND.value},
+            )
 
         try:
             proc.terminate()
@@ -291,4 +338,10 @@ class GitSafetyTools:
                 metadata={"proc_id": proc_id},
             )
         except Exception as e:
-            return ToolResult(tool_name="kill_process", success=False, output="", error=str(e), metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value})
+            return ToolResult(
+                tool_name="kill_process",
+                success=False,
+                output="",
+                error=str(e),
+                metadata={"error_code": ToolErrorCode.EXECUTION_ERROR.value},
+            )

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
 
 
 class ConstitutionDomain(str, Enum):
@@ -313,17 +312,42 @@ class ConstitutionManager:
         }
 
         # Website / UI detection
-        web_keywords = ["website", "landing page", "frontend", "html", "css", "react", "vue", "tailwind", "ui", "webpage"]
+        web_keywords = [
+            "website",
+            "landing page",
+            "frontend",
+            "html",
+            "css",
+            "react",
+            "vue",
+            "tailwind",
+            "ui",
+            "webpage",
+        ]
         if any(kw in text for kw in web_keywords):
             detected.add(ConstitutionDomain.WEBSITE_GENERATION)
 
         # Architecture detection
-        arch_keywords = ["architecture", "pipeline", "orchestrat", "database schema", "system design", "distributed"]
+        arch_keywords = [
+            "architecture",
+            "pipeline",
+            "orchestrat",
+            "database schema",
+            "system design",
+            "distributed",
+        ]
         if any(kw in text for kw in arch_keywords):
             detected.add(ConstitutionDomain.SYSTEM_ARCHITECTURE)
 
         # Refactoring detection
-        refactor_keywords = ["refactor", "cleanup", "reorganize", "deprecate", "decouple", "modernize"]
+        refactor_keywords = [
+            "refactor",
+            "cleanup",
+            "reorganize",
+            "deprecate",
+            "decouple",
+            "modernize",
+        ]
         if any(kw in text for kw in refactor_keywords):
             detected.add(ConstitutionDomain.REFACTORING)
 

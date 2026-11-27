@@ -115,7 +115,9 @@ class WorkspaceSecurityPolicy:
         self.sandbox: ExecutionSandbox = sandbox or ExecutionSandbox(
             workspace_dir=self.workspace_root
         )
-        self.redactor: SecretRedactor = redactor or SecretRedactor(extra_rules=_EXTRA_REDACTION_RULES)
+        self.redactor: SecretRedactor = redactor or SecretRedactor(
+            extra_rules=_EXTRA_REDACTION_RULES
+        )
         self._audit_ledger: AuditLedger | None = audit_ledger
         self.enable_audit: bool = enable_audit
         self.scrub_output: bool = scrub_output

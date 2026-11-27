@@ -4,13 +4,11 @@ Unit tests for the Model Awareness & Engineering Constitutions subsystem.
 
 from __future__ import annotations
 
-import pytest
 
 from aiswarm.constitution import (
     ALL_CONSTITUTIONS,
     ConstitutionDomain,
     ConstitutionManager,
-    constitution_manager,
 )
 
 
@@ -59,7 +57,9 @@ def test_constitution_manager_auto_detect() -> None:
     assert ConstitutionDomain.CORE_ENGINEERING in web_domains
 
     # Refactor task
-    refactor_domains = mgr.auto_detect_domains("Refactor database schema and cleanup legacy imports")
+    refactor_domains = mgr.auto_detect_domains(
+        "Refactor database schema and cleanup legacy imports"
+    )
     assert ConstitutionDomain.REFACTORING in refactor_domains
     assert ConstitutionDomain.SYSTEM_ARCHITECTURE in refactor_domains
 

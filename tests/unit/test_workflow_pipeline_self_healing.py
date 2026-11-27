@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from aiswarm.core.workflow_engine import WorkflowEngine
 from aiswarm.core.self_healing import SelfHealingEngine
-from aiswarm.core.merge_controller import MergeController
 from aiswarm.schemas.task import (
     Task,
     TaskState,
@@ -50,11 +47,12 @@ async def test_workflow_engine_self_healing_compile_repair(mock_orchestrator):
         task_class=TaskClass.FEATURE,
         target_files=["calc.py"],
     )
-    task.generated_code = "data = json.loads('{\"status\": \"ok\"}')"
+    task.generated_code = 'data = json.loads(\'{"status": "ok"}\')'
     task.state = TaskState.REVIEWED
 
     # Mock compiler: first run fails with ModuleNotFoundError; second run succeeds
     call_count = [0]
+
     class MockCompiler:
         async def run(self, t: Task):
             call_count[0] += 1
@@ -65,7 +63,9 @@ async def test_workflow_engine_self_healing_compile_repair(mock_orchestrator):
                     exit_code=1,
                 )
             else:
-                t.compiler_output = CompilerOutput(success=True, stdout="Compiled cleanly", exit_code=0)
+                t.compiler_output = CompilerOutput(
+                    success=True, stdout="Compiled cleanly", exit_code=0
+                )
 
     mock_orchestrator.register_agent("compiler", MockCompiler())
 
@@ -94,6 +94,7 @@ async def test_workflow_engine_deadlock_resolved_by_boss(mock_orchestrator):
         async def handle_deadlock(self, t: Task):
             t.boss_override = "Refactor using pure functions"
             from aiswarm.core.state_machine import StateMachine
+
             StateMachine.transition(t, TaskState.ESCALATED, reason="Boss override", agent="boss")
             return {"action": "RETRY_WITH_DIRECTIVE", "directive": t.boss_override}
 
@@ -138,6 +139,7 @@ async def test_workflow_engine_deadlock_resolved_by_boss(mock_orchestrator):
         async def run(self, t: Task):
             t.merged = True
             from aiswarm.core.state_machine import StateMachine
+
             StateMachine.transition(t, TaskState.MERGED, reason="Merged", agent="mock_merge")
 
     mock_orchestrator.register_agent("merge_controller", MockMerge())

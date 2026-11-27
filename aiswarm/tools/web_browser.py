@@ -37,11 +37,10 @@ class WebBrowserTools:
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AISwarm/1.0"},
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310
                 html = resp.read().decode("utf-8", errors="replace")
 
             # Extract result snippets via regex
-            links = re.findall(r'<a class="result__snippet[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html)
             snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', html)
 
             clean_results: list[str] = []
@@ -70,17 +69,31 @@ class WebBrowserTools:
 
     async def fetch_url(self, url: str) -> ToolResult:
         """Fetches a URL and strips HTML tags into clean readable text."""
+        # Validate that the URL scheme is strictly http or https
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            return ToolResult(
+                tool_name="fetch_url",
+                success=False,
+                error="Disallowed URL scheme: only http and https are permitted.",
+                error_code=ToolErrorCode.EXECUTION_FAILED,
+            )
+
         try:
             req = urllib.request.Request(
                 url,
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AISwarm/1.0"},
             )
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=12) as resp:  # nosec B310
                 content = resp.read().decode("utf-8", errors="replace")
 
             # Strip script and style blocks
-            content = re.sub(r"<script[^>]*>.*?</script>", "", content, flags=re.DOTALL | re.IGNORECASE)
-            content = re.sub(r"<style[^>]*>.*?</style>", "", content, flags=re.DOTALL | re.IGNORECASE)
+            content = re.sub(
+                r"<script[^>]*>.*?</script>", "", content, flags=re.DOTALL | re.IGNORECASE
+            )
+            content = re.sub(
+                r"<style[^>]*>.*?</style>", "", content, flags=re.DOTALL | re.IGNORECASE
+            )
             # Replace tags with spaces/newlines
             text = re.sub(r"<[^>]+>", " ", content)
             text = re.sub(r"\s+", " ", text).strip()
@@ -162,7 +175,9 @@ class WebBrowserTools:
 
     async def inspect_network(self) -> ToolResult:
         """Returns captured network requests and responses."""
-        summary = [f"{req['method']} {req['url']} -> {req['status']}" for req in self._network_requests]
+        summary = [
+            f"{req['method']} {req['url']} -> {req['status']}" for req in self._network_requests
+        ]
         return ToolResult(
             tool_name="inspect_network",
             success=True,
