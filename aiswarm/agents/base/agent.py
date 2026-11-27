@@ -42,6 +42,7 @@ class BaseAgent(ABC):
         task: Task | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        **kwargs: Any,
     ) -> LLMResponse:
         """Send messages to the LLM and record metrics on the task."""
         t0 = time.monotonic()
@@ -51,6 +52,7 @@ class BaseAgent(ABC):
             provider_preference=self._provider_pref,
             temperature=temperature if temperature is not None else self._temperature,
             max_tokens=max_tokens if max_tokens is not None else self._max_tokens,
+            **kwargs,
         )
         latency_ms = (time.monotonic() - t0) * 1000
 

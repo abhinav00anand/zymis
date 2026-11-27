@@ -60,6 +60,37 @@ class TestSecretRedactor:
         assert "AKIA" not in scrubbed
         assert "***AWS_KEY***" in scrubbed
 
+    def test_redact_aws_sts_key(self) -> None:
+        mock_sts = "ASIA" + "IOSFODNN7EXAMPLE"[:16]
+        raw = f'aws_access_key_id = "{mock_sts}"'
+        scrubbed = self.redactor.scrub(raw)
+        assert "ASIA" not in scrubbed
+        assert "***AWS_KEY***" in scrubbed
+
+    def test_redact_aws_secret_access_key_with_slashes(self) -> None:
+        raw_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+        raw1 = f'aws_secret_key = "{raw_key}"'
+        raw2 = f'aws_sec = "{raw_key}"'
+        scrubbed1 = self.redactor.scrub(raw1)
+        scrubbed2 = self.redactor.scrub(raw2)
+        assert raw_key not in scrubbed1
+        assert "***REDACTED***" in scrubbed1
+        assert raw_key not in scrubbed2
+        assert "***REDACTED***" in scrubbed2
+
+    def test_redact_json_credentials(self) -> None:
+        raw = '{"api_key": "1234567890123456", "password": "unhashed_password_1234567890"}'
+        scrubbed = self.redactor.scrub(raw)
+        assert "1234567890123456" not in scrubbed
+        assert "unhashed_password_1234567890" not in scrubbed
+        assert "***REDACTED***" in scrubbed
+
+    def test_redact_bearer_token(self) -> None:
+        raw = "Authorization: Bearer my_secret_token_1234567890"
+        scrubbed = self.redactor.scrub(raw)
+        assert "my_secret_token_1234567890" not in scrubbed
+        assert "***REDACTED***" in scrubbed
+
     def test_clean_text_unchanged(self) -> None:
         text = "Just regular code with no secrets at all."
         assert self.redactor.scrub(text) == text

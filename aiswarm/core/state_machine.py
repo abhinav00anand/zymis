@@ -14,17 +14,21 @@ VALID_TRANSITIONS: set[tuple[TaskState, TaskState]] = {
     (TaskState.NEW, TaskState.PROMPTED),
     (TaskState.PROMPTED, TaskState.GENERATED),
     (TaskState.GENERATED, TaskState.PRECHECKED),
+    (TaskState.GENERATED, TaskState.COMPILED),  # fast route bypasses precheck & review
     (TaskState.PRECHECKED, TaskState.REVIEWED),
     (TaskState.REVIEWED, TaskState.COMPILED),
     (TaskState.COMPILED, TaskState.TESTED),
     (TaskState.TESTED, TaskState.BENCHMARKED),
+    (TaskState.TESTED, TaskState.MERGED),  # fast route / optional benchmark
     (TaskState.BENCHMARKED, TaskState.MERGED),
     # Rejection / retry paths
+    (TaskState.GENERATED, TaskState.PROMPTED),  # fast route fallback to production / re-prompt
     (TaskState.PRECHECKED, TaskState.PROMPTED),  # precheck failed → re-prompt
     (TaskState.REVIEWED, TaskState.PROMPTED),  # majority reject → re-prompt
     (TaskState.COMPILED, TaskState.PROMPTED),  # compile fail → re-prompt
     (TaskState.TESTED, TaskState.PROMPTED),  # tests fail → re-prompt
     (TaskState.BENCHMARKED, TaskState.PROMPTED),  # perf fail → re-prompt
+    (TaskState.DEADLOCK, TaskState.PROMPTED),  # direct deadlock recovery
     # Terminal states
     (TaskState.GENERATED, TaskState.REJECTED),
     (TaskState.PRECHECKED, TaskState.REJECTED),
@@ -33,12 +37,18 @@ VALID_TRANSITIONS: set[tuple[TaskState, TaskState]] = {
     (TaskState.TESTED, TaskState.REJECTED),
     (TaskState.BENCHMARKED, TaskState.REJECTED),
     # Deadlock / escalation
+    (TaskState.NEW, TaskState.DEADLOCK),
     (TaskState.PROMPTED, TaskState.DEADLOCK),
     (TaskState.GENERATED, TaskState.DEADLOCK),
+    (TaskState.PRECHECKED, TaskState.DEADLOCK),
     (TaskState.REVIEWED, TaskState.DEADLOCK),
     (TaskState.COMPILED, TaskState.DEADLOCK),
+    (TaskState.TESTED, TaskState.DEADLOCK),
+    (TaskState.BENCHMARKED, TaskState.DEADLOCK),
     (TaskState.DEADLOCK, TaskState.ESCALATED),
+    (TaskState.DEADLOCK, TaskState.REJECTED),
     (TaskState.ESCALATED, TaskState.PROMPTED),  # boss can restart
+    (TaskState.ESCALATED, TaskState.REJECTED),
     # Operator force-merge — allowed from deadlock/escalated only via state machine
     (TaskState.DEADLOCK, TaskState.MERGED),
     (TaskState.ESCALATED, TaskState.MERGED),
@@ -124,7 +134,6 @@ class StateMachine:
             TaskState.REJECTED,
             TaskState.CANCELLED,
             TaskState.DEADLOCK,
-            TaskState.ESCALATED,
         }
 
     @staticmethod

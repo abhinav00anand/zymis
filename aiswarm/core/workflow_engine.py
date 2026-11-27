@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ import structlog
 from aiswarm.schemas.task import Task, TaskState
 from aiswarm.core.state_machine import StateMachine
 from aiswarm.core.retry_engine import RetryEngine, RetryPolicy, RetryExhausted
+from aiswarm.core.merge_controller import MergeGateError
 
 if TYPE_CHECKING:
     from aiswarm.core.orchestrator import Orchestrator
@@ -86,6 +88,11 @@ class WorkflowEngine:
 
             if route == ExecutionMode.FAST:
                 logger.info("workflow.route_fast", task_id=task.task_id)
+                # Ensure code is generated before fast execution
+                if not getattr(task, "generated_code", None):
+                    await self._stage_prompt(task)
+                    await self._stage_generate(task)
+
                 from aiswarm.agents.host2.manager import Host2CapabilityManager
 
                 mgr = self._orc.get_agent("host2") or Host2CapabilityManager()
@@ -130,11 +137,14 @@ class WorkflowEngine:
 
             while True:
                 if task.retry_count >= task.max_retries:
-                    task.transition(
+                    StateMachine.transition(
+                        task,
                         TaskState.DEADLOCK,
                         reason=f"Max retries ({task.max_retries}) exceeded",
                         agent="workflow_engine",
                     )
+                    if await self._handle_deadlock_resolution(task):
+                        continue
                     break
 
                 try:
@@ -165,17 +175,39 @@ class WorkflowEngine:
                         self._retry.record_failure(task.task_id, "Benchmarking failed")
                         await self._retry.wait(task.task_id)
                         continue
-                    await self._stage_merge(task)
-                    self._retry.mark_success(task.task_id)
-                    break
+
+                    try:
+                        await self._stage_merge(task)
+                        self._retry.mark_success(task.task_id)
+                        break
+                    except MergeGateError as mg_exc:
+                        task.retry_count += 1
+                        logger.warning(
+                            "workflow.merge_gate_failed",
+                            task_id=task.task_id,
+                            reason=str(mg_exc),
+                        )
+                        self._retry.record_failure(task.task_id, f"Merge gate failed: {mg_exc}")
+                        if StateMachine.can_transition(task.state, TaskState.PROMPTED):
+                            StateMachine.transition(
+                                task,
+                                TaskState.PROMPTED,
+                                reason=f"Merge gate failed: {mg_exc}",
+                                agent="workflow_engine",
+                            )
+                        await self._retry.wait(task.task_id)
+                        continue
 
                 except RetryExhausted as exc:
                     logger.error("workflow.retry_exhausted", task_id=task.task_id, error=str(exc))
-                    task.transition(
+                    StateMachine.transition(
+                        task,
                         TaskState.DEADLOCK,
                         reason=str(exc),
                         agent="workflow_engine",
                     )
+                    if await self._handle_deadlock_resolution(task):
+                        continue
                     break
 
         except asyncio.CancelledError:
@@ -202,6 +234,49 @@ class WorkflowEngine:
             retries=task.retry_count,
         )
         return task
+
+    async def _handle_deadlock_resolution(self, task: Task) -> bool:
+        """Resolve deadlock via Boss directive. Returns True if workflow should resume."""
+        boss = self._orc.get_agent("boss")
+        if boss and hasattr(boss, "handle_deadlock"):
+            try:
+                directive = await boss.handle_deadlock(task)
+                if (
+                    directive.get("action") == "RETRY_WITH_DIRECTIVE"
+                    and task.state == TaskState.ESCALATED
+                ):
+                    logger.info(
+                        "workflow.resuming_after_boss_resolution",
+                        task_id=task.task_id,
+                        directive=task.boss_override,
+                    )
+                    StateMachine.transition(
+                        task,
+                        TaskState.PROMPTED,
+                        reason="Resuming execution with Boss corrective directive",
+                        agent="workflow_engine",
+                    )
+                    task.retry_count = 0
+                    self._retry.reset(task.task_id)
+                    if task.metadata:
+                        for key in (
+                            "security_violations",
+                            "precheck_issues",
+                            "scan_violations",
+                            "scan_warnings",
+                            "violations",
+                            "precheck_errors",
+                            "security_issues",
+                        ):
+                            task.metadata.pop(key, None)
+                    return True
+            except Exception as boss_exc:
+                logger.error(
+                    "workflow.boss_deadlock_resolution_error",
+                    task_id=task.task_id,
+                    error=str(boss_exc),
+                )
+        return False
 
     async def _stage_plan(self, task: Task) -> None:
         planner = self._orc.get_agent("planner")
@@ -244,9 +319,15 @@ class WorkflowEngine:
             self._orc.get_agent("critic_architecture"),
             self._orc.get_agent("critic_performance"),
             self._orc.get_agent("critic_security"),
+            self._orc.get_agent("critic_testing"),
+            self._orc.get_agent("critic_reliability"),
+            self._orc.get_agent("critic_maintainability"),
+            self._orc.get_agent("critic_documentation"),
+            self._orc.get_agent("critic_style"),
         ]
         tasks_ = [c.run(task) for c in critics if c]
-        await asyncio.gather(*tasks_)
+        if tasks_:
+            await asyncio.gather(*tasks_)
         StateMachine.transition(
             task, TaskState.REVIEWED, "Critics reviewed", agent="workflow_engine"
         )
@@ -268,6 +349,34 @@ class WorkflowEngine:
             await compiler.run(task)
         StateMachine.transition(task, TaskState.COMPILED, "Compilation done", agent="compiler")
         if task.compiler_output and not task.compiler_output.success:
+            self_healing = self._orc.get_agent("self_healing")
+            if self_healing and hasattr(self_healing, "classify_failure"):
+                err_text = task.compiler_output.stderr or task.compiler_output.stdout
+                diagnosis = self_healing.classify_failure(err_text)
+                if not hasattr(task, "metadata") or task.metadata is None:
+                    task.metadata = {}
+                task.metadata["self_healing_diagnosis"] = diagnosis
+                logger.info(
+                    "self_healing.compile_classified",
+                    task_id=task.task_id,
+                    category=diagnosis.get("category"),
+                    repair_suggestion=diagnosis.get("repair_suggestion"),
+                )
+                if diagnosis.get("auto_fixable") and hasattr(self_healing, "attempt_auto_repair"):
+                    repair = self_healing.attempt_auto_repair(task.generated_code or "", diagnosis)
+                    if repair.get("repaired") and repair.get("code"):
+                        task.generated_code = repair["code"]
+                        task.generated_code_hash = hashlib.sha256(
+                            task.generated_code.encode()
+                        ).hexdigest()
+                        logger.info("self_healing.auto_repair_recompiling", task_id=task.task_id)
+                        await compiler.run(task)
+                        if task.compiler_output and task.compiler_output.success:
+                            logger.info(
+                                "self_healing.auto_repair_succeeded", task_id=task.task_id
+                            )
+                            return True
+
             StateMachine.transition(task, TaskState.PROMPTED, "Compile failed", agent="compiler")
             return False
         return True
@@ -278,6 +387,19 @@ class WorkflowEngine:
             await tester.run(task)
         StateMachine.transition(task, TaskState.TESTED, "Tests done", agent="tester")
         if task.test_output and not task.test_output.success:
+            self_healing = self._orc.get_agent("self_healing")
+            if self_healing and hasattr(self_healing, "classify_failure"):
+                combined_err = f"{task.test_output.stderr}\n{task.test_output.stdout}"
+                diagnosis = self_healing.classify_failure(combined_err)
+                if not hasattr(task, "metadata") or task.metadata is None:
+                    task.metadata = {}
+                task.metadata["self_healing_diagnosis"] = diagnosis
+                logger.info(
+                    "self_healing.test_classified",
+                    task_id=task.task_id,
+                    category=diagnosis.get("category"),
+                    repair_suggestion=diagnosis.get("repair_suggestion"),
+                )
             StateMachine.transition(task, TaskState.PROMPTED, "Tests failed", agent="tester")
             return False
         return True

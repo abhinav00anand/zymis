@@ -69,27 +69,30 @@ def run(
         None, "--adapter-url", help="OpenAI-compatible adapter URL"
     ),
     provider: str | None = typer.Option(
-        None, "--provider", help="Preferred provider (e.g. zephyr, openai)"
+        None, "--provider", help="Preferred provider (e.g. viento, openai, anthropic)"
     ),
     model: str | None = typer.Option(None, "--model", "-m", help="Target model (e.g. llama3:8b)"),
     no_ollama: bool = typer.Option(False, "--no-ollama", help="Disable Ollama auto-provisioning"),
     notebook: bool = typer.Option(False, "--notebook", help="Run in lightweight notebook mode"),
+    production: bool = typer.Option(False, "--production", "-production", help="Authorize agent to spawn subagents"),
 ) -> None:
     """Submit a task and optionally wait for it to complete."""
     _load_env()
     if provider:
         os.environ["ZYMIS_PREFERRED_PROVIDER"] = provider
-        if provider == "zephyr" and model:
-            os.environ["ZEPHYR_SELECTED_MODEL"] = model
+        if provider == "viento" and model:
+            os.environ["VIENTO_SELECTED_MODEL"] = model
     elif model:
-        if os.getenv("ZEPHYR_API_KEY") or os.getenv("ZEPHYR_API_URL"):
-            os.environ["ZEPHYR_SELECTED_MODEL"] = model
+        if os.getenv("VIENTO_API_KEY") or os.getenv("VIENTO_API_URL") or os.getenv("VIENTO_BASE_URL"):
+            os.environ["VIENTO_SELECTED_MODEL"] = model
     if adapter_url:
         os.environ["OPENAI_API_ADAPTER_URL"] = adapter_url
     if no_ollama:
         os.environ["ZYMIS_NO_OLLAMA"] = "1"
     if notebook:
         os.environ["ZYMIS_NOTEBOOK_MODE"] = "1"
+    if production:
+        os.environ["ZYMIS_ALLOW_PRODUCTION_SPAWN"] = "1"
 
     APIKeyValidator.enforce_startup_auth(api_key)
     asyncio.run(
@@ -225,6 +228,7 @@ def providers() -> None:
     table.add_column("Provider", style="cyan")
     table.add_column("Status", justify="center")
     for name in [
+        "viento",
         "novita",
         "openai",
         "anthropic",
@@ -239,6 +243,121 @@ def providers() -> None:
         )
         table.add_row(name, status)
     console.print(table)
+
+
+@app.command()
+def status(
+    task_id: str | None = typer.Argument(None, help="Task ID to inspect (optional)"),
+) -> None:
+    """Show status of all active/saved tasks or details of a specific task."""
+    _load_env()
+    from aiswarm.core.checkpoint import load_task, list_checkpoints
+
+    if task_id:
+        task = load_task(task_id)
+        if not task:
+            console.print(f"[bold red]Error:[/bold red] Task '{task_id}' not found.")
+            raise typer.Exit(code=1)
+        _display_task_result(task)
+        return
+
+    task_ids = list_checkpoints()
+    if not task_ids:
+        console.print("[yellow]No tasks found.[/yellow]")
+        return
+
+    table = Table(title="Task Checkpoints")
+    table.add_column("Task ID", style="cyan")
+    table.add_column("Title", style="white")
+    table.add_column("State", style="bold")
+    table.add_column("Priority", style="yellow")
+    table.add_column("Retries", justify="right")
+    table.add_column("Cost (USD)", justify="right")
+
+    for tid in task_ids:
+        t = load_task(tid)
+        if t:
+            state_val = t.state.value if hasattr(t.state, "value") else str(t.state)
+            state_color = (
+                "green"
+                if state_val == "MERGED"
+                else ("red" if state_val in ("REJECTED", "DEADLOCK", "CANCELLED") else "blue")
+            )
+            prio_val = t.priority.value if hasattr(t.priority, "value") else str(t.priority)
+            table.add_row(
+                t.task_id,
+                t.title[:30],
+                f"[{state_color}]{state_val}[/{state_color}]",
+                prio_val,
+                str(t.retry_count),
+                f"${t.estimated_cost_usd:.4f}",
+            )
+    console.print(table)
+
+
+@app.command()
+def cancel(
+    task_id: str = typer.Argument(..., help="Task ID to cancel"),
+) -> None:
+    """Cancel a task by ID."""
+    _load_env()
+    from aiswarm.core.checkpoint import load_task, save_task
+    from aiswarm.core.state_machine import StateMachine
+    from aiswarm.schemas.task import TaskState
+
+    task = load_task(task_id)
+    if not task:
+        console.print(f"[bold red]Error:[/bold red] Task '{task_id}' not found.")
+        raise typer.Exit(code=1)
+
+    if StateMachine.is_terminal(task.state):
+        state_val = task.state.value if hasattr(task.state, "value") else str(task.state)
+        console.print(f"[yellow]Task '{task_id}' is already in terminal state '{state_val}'.[/yellow]")
+        return
+
+    task.transition(TaskState.CANCELLED, "Cancelled by operator via CLI", agent="cli")
+    save_task(task)
+    console.print(f"[green]✓ Task '{task_id}' successfully transitioned to CANCELLED.[/green]")
+
+
+@app.command()
+def review(
+    task_id: str = typer.Argument(..., help="Task ID to review"),
+) -> None:
+    """Show review results and critic verdicts for a task."""
+    _load_env()
+    from aiswarm.core.checkpoint import load_task
+
+    task = load_task(task_id)
+    if not task:
+        console.print(f"[bold red]Error:[/bold red] Task '{task_id}' not found.")
+        raise typer.Exit(code=1)
+
+    if not task.reviews:
+        console.print(f"[yellow]No reviews: no critic reviews recorded for task '{task_id}'.[/yellow]")
+        return
+
+    table = Table(title=f"Critic Reviews for Task: {task.title} ({task_id})")
+    table.add_column("Critic", style="cyan")
+    table.add_column("Decision", style="bold")
+    table.add_column("Score", justify="right")
+    table.add_column("Fatal Flaw")
+    table.add_column("Comments")
+
+    for r in task.reviews:
+        dec_val = r.decision.value if hasattr(r.decision, "value") else str(r.decision)
+        color = "green" if dec_val == "APPROVE" else "red"
+        table.add_row(
+            r.critic_role,
+            f"[{color}]{dec_val}[/{color}]",
+            str(r.score),
+            r.fatal_flaw or "—",
+            (getattr(r, "comments", None) or getattr(r, "flaw_explanation", None) or "—")[:60],
+        )
+    console.print(table)
+    approved = task.is_approved()
+    approval_str = "[bold green]APPROVED[/bold green]" if approved else "[bold red]REJECTED[/bold red]"
+    console.print(f"\n[bold]Consensus Verdict:[/bold] {approval_str}\n")
 
 
 @app.command()
@@ -305,8 +424,19 @@ def direct(
     """Directly execute a prompt through an LLM model with AISwarm security and audit coordination."""
     _load_env()
     from aiswarm.llm.direct_runner import DirectModelCoordinator
+    from aiswarm.llm.provider_router import ProviderRouter
 
-    coord = DirectModelCoordinator()
+    router = ProviderRouter()
+    available = router.list_available()
+    if not available:
+        console.print(
+            "[yellow]No LLM providers configured or available (offline mode). "
+            "Please configure provider credentials (e.g. OPENAI_API_KEY, VIENTO_API_KEY) "
+            "or start a local model service.[/yellow]"
+        )
+        return
+
+    coord = DirectModelCoordinator(llm_adapter=router)
     res = asyncio.run(coord.run_direct(prompt=prompt, model=model, temperature=temperature))
     if res.get("status") == "SUCCESS":
         console.print(

@@ -19,6 +19,27 @@ class BuildSystem:
 
             comp = CppCompiler()
             target_files = task.target_files or ["main.cpp"]
+
+            # Resolve generated files mapping to stage into sandbox workspace
+            stage_files: dict[str, str] = {}
+            if task.generated_files and isinstance(task.generated_files, dict):
+                stage_files.update(task.generated_files)
+            elif task.metadata and isinstance(task.metadata.get("generated_files"), dict):
+                stage_files.update(task.metadata["generated_files"])
+            elif hasattr(task, "get_file_map"):
+                stage_files.update(task.get_file_map())
+
+            if not stage_files and task.generated_code:
+                primary_file = target_files[0] if target_files else "main.cpp"
+                stage_files[primary_file] = task.generated_code
+
+            # Ensure primary target_file has content if generated_code is provided
+            if task.generated_code and target_files and target_files[0] not in stage_files:
+                stage_files[target_files[0]] = task.generated_code
+
+            if stage_files:
+                comp.stage_code(stage_files)
+
             res = await comp.compile(source_files=target_files)
             output = CompilerOutput(
                 success=res.get("success", False),

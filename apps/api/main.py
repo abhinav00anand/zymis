@@ -18,11 +18,21 @@ Endpoints:
 from __future__ import annotations
 
 import os
+import secrets
+import sys
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
+# Guard against broken C-extension wheels (e.g. ujson DLL load failure on Windows/Python 3.14+)
+if "ujson" not in sys.modules:
+    try:
+        import ujson  # noqa: F401
+    except ImportError:
+        sys.modules["ujson"] = None  # type: ignore[assignment]
+
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
 from aiswarm.schemas.task import Task, TaskState, TaskPriority, TaskClass
@@ -67,13 +77,83 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# ── CORS Configuration (Strict origin allowlist) ─────────────────────────────
+_DEFAULT_CORS_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5000",
+    "http://127.0.0.1:5000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
+
+def resolve_cors_configuration() -> tuple[list[str], bool]:
+    """
+    Resolve CORS allowed origins and credentials policy.
+    Disallows wildcard origins when credentials are enabled.
+    """
+    cors_env = os.getenv("ZYMIS_CORS_ORIGINS", "").strip()
+    if cors_env:
+        origins = [o.strip() for o in cors_env.split(",") if o.strip()]
+        if not origins:
+            origins = list(_DEFAULT_CORS_ORIGINS)
+    else:
+        origins = list(_DEFAULT_CORS_ORIGINS)
+
+    if "*" in origins:
+        # Security hardening: credentials MUST be disabled when wildcard is present
+        return ["*"], False
+    return origins, True
+
+
+allowed_origins, allow_credentials = resolve_cors_configuration()
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=allow_credentials,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
+
+
+# ── Authentication Dependency ─────────────────────────────────────────────────
+security_scheme = HTTPBearer(auto_error=False)
+
+
+def verify_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
+) -> str:
+    """
+    Enforce strict Bearer token authentication against configured ZYMIS_API_KEY.
+    No fallback to cloud LLM provider keys and no insecure local/dev bypasses.
+    Returns HTTP 401 Unauthorized for missing, whitespace, or invalid tokens,
+    or when ZYMIS_API_KEY is not configured on the server.
+    """
+    expected_key = os.getenv("ZYMIS_API_KEY", "").strip()
+    if not expected_key:
+        raise HTTPException(
+            status_code=401,
+            detail="Server security error: ZYMIS_API_KEY is not configured on server.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not credentials or not credentials.credentials or not credentials.credentials.strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Missing Bearer authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = credentials.credentials.strip()
+    if not secrets.compare_digest(token, expected_key):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized: Invalid or expired API token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return token
 
 
 # ── Request / response models ─────────────────────────────────────────────────
@@ -135,8 +215,8 @@ async def health() -> dict[str, Any]:
     }
 
 
-@app.get("/audit", tags=["security"])
-async def get_audit_log() -> list[dict[str, Any]]:
+@app.get("/audit", tags=["security"], dependencies=[Depends(verify_token)])
+async def get_audit_log(_token: str = Depends(verify_token)) -> list[dict[str, Any]]:
     from aiswarm.security.audit import get_audit_ledger
 
     ledger = get_audit_ledger()
@@ -147,10 +227,11 @@ async def get_audit_log() -> list[dict[str, Any]]:
     ]
 
 
-@app.post("/tasks", response_model=TaskSummary, tags=["tasks"])
+@app.post("/tasks", response_model=TaskSummary, tags=["tasks"], dependencies=[Depends(verify_token)])
 async def create_task(
     req: CreateTaskRequest,
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> TaskSummary:
     task = Task(
         title=req.title,
@@ -166,20 +247,22 @@ async def create_task(
     return _to_summary(submitted)
 
 
-@app.get("/tasks", response_model=list[TaskSummary], tags=["tasks"])
+@app.get("/tasks", response_model=list[TaskSummary], tags=["tasks"], dependencies=[Depends(verify_token)])
 async def list_tasks(
     state: str | None = None,
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> list[TaskSummary]:
     state_filter = TaskState(state) if state else None
     tasks = await orc.list_tasks(state=state_filter)
     return [_to_summary(t) for t in tasks]
 
 
-@app.get("/tasks/{task_id}", response_model=dict[str, Any], tags=["tasks"])
+@app.get("/tasks/{task_id}", response_model=dict[str, Any], tags=["tasks"], dependencies=[Depends(verify_token)])
 async def get_task(
     task_id: str,
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> dict[str, Any]:
     task = await orc.get_task(task_id)
     if not task:
@@ -187,10 +270,11 @@ async def get_task(
     return task.model_dump(mode="json")
 
 
-@app.post("/tasks/{task_id}/cancel", tags=["tasks"])
+@app.post("/tasks/{task_id}/cancel", tags=["tasks"], dependencies=[Depends(verify_token)])
 async def cancel_task(
     task_id: str,
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> dict[str, str]:
     cancelled = await orc.cancel_task(task_id)
     if not cancelled:
@@ -198,11 +282,12 @@ async def cancel_task(
     return {"status": "cancelled", "task_id": task_id}
 
 
-@app.post("/tasks/{task_id}/force-merge", tags=["tasks"])
+@app.post("/tasks/{task_id}/force-merge", tags=["tasks"], dependencies=[Depends(verify_token)])
 async def force_merge_task(
     task_id: str,
     req: ForceMergeRequest,
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> dict[str, Any]:
     """
     Operator override — merge a task bypassing all critic and test gates.
@@ -226,10 +311,11 @@ async def force_merge_task(
     return {"status": "force_merged", "task_id": task_id, "reason": req.reason}
 
 
-@app.post("/tasks/{task_id}/retry", tags=["tasks"])
+@app.post("/tasks/{task_id}/retry", tags=["tasks"], dependencies=[Depends(verify_token)])
 async def retry_task(
     task_id: str,
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> dict[str, Any]:
     """Reset retry counter and re-queue a failed/deadlocked task."""
     task = await orc.get_task(task_id)
@@ -245,15 +331,16 @@ async def retry_task(
     return {"status": "requeued", "task_id": task_id, "state": submitted.state.value}
 
 
-@app.get("/metrics/summary", tags=["metrics"])
+@app.get("/metrics/summary", tags=["metrics"], dependencies=[Depends(verify_token)])
 async def metrics_summary(
     orc: Any = Depends(get_orchestrator),
+    _token: str = Depends(verify_token),
 ) -> dict[str, Any]:
     return orc.summary()
 
 
-@app.get("/cost/status", tags=["metrics"])
-async def cost_status() -> dict[str, Any]:
+@app.get("/cost/status", tags=["metrics"], dependencies=[Depends(verify_token)])
+async def cost_status(_token: str = Depends(verify_token)) -> dict[str, Any]:
     """Return current budget consumption and remaining allowances."""
     if _router_ref is not None:
         guard = _router_ref.cost_guard
@@ -269,19 +356,19 @@ async def cost_status() -> dict[str, Any]:
     }
 
 
-@app.get("/providers", tags=["system"])
-async def list_providers() -> dict[str, Any]:
+@app.get("/providers", tags=["system"], dependencies=[Depends(verify_token)])
+async def list_providers(_token: str = Depends(verify_token)) -> dict[str, Any]:
     from aiswarm.llm.provider_router import ProviderRouter
 
-    router = ProviderRouter()
+    router = _router_ref or ProviderRouter()
     return {
         "available": router.list_available(),
         "stats": router.stats,
     }
 
 
-@app.get("/rag/status", tags=["system"])
-async def rag_status() -> dict[str, Any]:
+@app.get("/rag/status", tags=["system"], dependencies=[Depends(verify_token)])
+async def rag_status(_token: str = Depends(verify_token)) -> dict[str, Any]:
     """Return RAG index health and document count."""
     try:
         from aiswarm.rag.retriever import RAGRetriever
@@ -299,12 +386,17 @@ class DirectModelRequest(BaseModel):
     temperature: float = 0.7
 
 
-@app.post("/direct-model/run", tags=["direct-model"])
-async def run_direct_model(req: DirectModelRequest) -> dict[str, Any]:
+@app.post("/direct-model/run", tags=["direct-model"], dependencies=[Depends(verify_token)])
+async def run_direct_model(
+    req: DirectModelRequest,
+    _token: str = Depends(verify_token),
+) -> dict[str, Any]:
     """Execute a direct LLM model prompt coordinated with Zymis security and audit logging."""
     from aiswarm.llm.direct_runner import DirectModelCoordinator
+    from aiswarm.llm.provider_router import ProviderRouter
 
-    coord = DirectModelCoordinator()
+    router = _router_ref or ProviderRouter()
+    coord = DirectModelCoordinator(llm_adapter=router)
     return await coord.run_direct(
         prompt=req.prompt,
         model=req.model,

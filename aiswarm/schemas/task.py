@@ -128,7 +128,7 @@ class CriticReview(BaseModel):
 
     critic_role: str
     decision: ReviewDecision
-    production_ready: bool
+    production_ready: bool = True
     fatal_flaw: str | None = None
     flaw_category: str | None = None
     flaw_explanation: str = ""
@@ -185,6 +185,7 @@ class Task(BaseModel):
     # Outputs
     generated_code: str | None = None
     generated_code_hash: str | None = None
+    generated_files: dict[str, str] = Field(default_factory=dict)
     diff_patch: str | None = None
 
     # Pipeline results
@@ -245,26 +246,80 @@ class Task(BaseModel):
         )
         self.state = new_state
 
+    def get_file_map(self) -> dict[str, str]:
+        """Return the resolved mapping of {filepath: content} for this task."""
+        if self.generated_files and isinstance(self.generated_files, dict):
+            mapping = dict(self.generated_files)
+            for tf in self.target_files:
+                if tf not in mapping:
+                    mapping[tf] = ""
+            return mapping
+
+        if self.metadata and isinstance(self.metadata.get("generated_files"), dict):
+            self.generated_files = dict(self.metadata["generated_files"])
+            mapping = dict(self.generated_files)
+            for tf in self.target_files:
+                if tf not in mapping:
+                    mapping[tf] = ""
+            return mapping
+
+        code = self.generated_code or ""
+        if len(self.target_files) > 1 and code:
+            from aiswarm.core.merge_controller import MergeController
+
+            parsed = MergeController._parse_multi_file_code(code, self.target_files)
+            if parsed:
+                for tf in self.target_files:
+                    if tf not in parsed:
+                        parsed[tf] = ""
+                self.generated_files = parsed
+                return parsed
+            file_map = {self.target_files[0]: code}
+            for tf in self.target_files[1:]:
+                file_map[tf] = ""
+            self.generated_files = file_map
+            return file_map
+        elif self.target_files:
+            file_map = {self.target_files[0]: code}
+            self.generated_files = file_map
+            return file_map
+        elif code:
+            file_map = {"main.py": code}
+            self.generated_files = file_map
+            return file_map
+        return {}
+
     def is_approved(self) -> bool:
-        """Return True if majority of critics approved."""
+        """Return True if majority of critics approved in their most recent review."""
         if not self.reviews:
             return False
-        approvals = sum(1 for r in self.reviews if r.decision == ReviewDecision.APPROVE)
-        required_approvals = max(2, (len(self.reviews) + 1) // 2)
+        latest_by_role: dict[str, CriticReview] = {}
+        for r in self.reviews:
+            latest_by_role[r.critic_role] = r
+        approvals = sum(1 for r in latest_by_role.values() if r.decision == ReviewDecision.APPROVE)
+        required_approvals = (
+            1 if len(latest_by_role) == 1 else max(1, len(latest_by_role) // 2 + 1)
+        )
         return approvals >= required_approvals
 
     def is_security_vetoed(self) -> bool:
-        """Return True if the security critic issued a veto."""
+        """Return True if the security critic issued a veto in its most recent review."""
+        latest_sec: CriticReview | None = None
         for r in self.reviews:
-            if r.critic_role == "security" and r.decision == ReviewDecision.REJECT:
-                return True
+            if r.critic_role == "security":
+                latest_sec = r
+        if latest_sec and latest_sec.decision == ReviewDecision.REJECT:
+            return True
         return False
 
     def rejection_reasons(self) -> list[str]:
-        """Collect all fatal flaws from rejecting critics, precheck failures, scan violations, and build errors."""
+        """Collect all fatal flaws from rejecting critics in their latest reviews, precheck failures, scan violations, and build errors."""
+        latest_by_role: dict[str, CriticReview] = {}
+        for r in self.reviews:
+            latest_by_role[r.critic_role] = r
         reasons = [
             f"[{r.critic_role}] {r.fatal_flaw}: {r.mandatory_fix}"
-            for r in self.reviews
+            for r in latest_by_role.values()
             if r.decision == ReviewDecision.REJECT and r.fatal_flaw
         ]
 
@@ -291,8 +346,13 @@ class Task(BaseModel):
             and self.compiler_output.stderr
         ):
             reasons.append(f"[CompilerError] {self.compiler_output.stderr[:500]}")
-        if self.test_output and not self.test_output.passed and self.test_output.stdout:
-            reasons.append(f"[TestFailure] {self.test_output.stdout[:500]}")
+        if (
+            self.test_output
+            and not self.test_output.success
+            and (self.test_output.stdout or self.test_output.stderr)
+        ):
+            test_err = self.test_output.stdout or self.test_output.stderr
+            reasons.append(f"[TestFailure] {test_err[:500]}")
         return reasons
 
     def duration_seconds(self) -> float | None:

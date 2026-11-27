@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -56,7 +57,7 @@ class LocalWorker:
 
         # Write code to temp file
         suffix = {"python": ".py", "cpp": ".cpp", "rust": ".rs"}.get(payload.language, ".py")
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False, mode="w") as f:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False, mode="w", encoding="utf-8") as f:
             f.write(payload.code)
             code_path = Path(f.name)
 
@@ -64,12 +65,13 @@ class LocalWorker:
             # Compile step
             compile_out = await self._run_subprocess(
                 [
-                    "python",
-                    "-c",
-                    f"import py_compile; py_compile.compile('{code_path}', doraise=True)",
+                    sys.executable,
+                    "-m",
+                    "py_compile",
+                    str(code_path),
                 ]
                 if payload.language == "python"
-                else payload.test_command or ["echo", "no-compile"],
+                else payload.test_command or [sys.executable, "-c", "import sys; sys.exit(0)"],
             )
             result["compile_success"] = compile_out["exit_code"] == 0
             result["compile_stdout"] = compile_out["stdout"]
@@ -103,7 +105,7 @@ class LocalWorker:
         return result
 
     async def _run_subprocess(self, cmd: list[str]) -> dict[str, Any]:
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         try:
             proc = await loop.run_in_executor(
                 None,
@@ -111,6 +113,8 @@ class LocalWorker:
                     cmd,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=self._timeout,
                 ),
             )
@@ -125,7 +129,10 @@ class LocalWorker:
             return {"stdout": "", "stderr": str(exc), "exit_code": -1}
 
 
-async def worker_main(redis_url: str = "redis://localhost:6379/0") -> None:
+async def worker_main(
+    redis_url: str = "redis://localhost:6379/0",
+    timeout: float = 120.0,
+) -> None:
     """
     Entry point for a standalone worker process.
     Polls Redis for jobs and processes them.
@@ -138,8 +145,8 @@ async def worker_main(redis_url: str = "redis://localhost:6379/0") -> None:
         logger.error("local_worker.redis_not_installed")
         return
 
-    worker = LocalWorker()
-    logger.info("local_worker.polling", redis_url=redis_url)
+    worker = LocalWorker(timeout=timeout)
+    logger.info("local_worker.polling", redis_url=redis_url, timeout=timeout)
 
     while True:
         try:
@@ -155,10 +162,10 @@ async def worker_main(redis_url: str = "redis://localhost:6379/0") -> None:
                     job_id = data["job_id"]
                     task_id = data["task_id"]
                     code = data["code"]
-                    language = data["language"]
-                    test_command = data["test_command"]
-                    benchmark_command = data["benchmark_command"]
-                    state_hash = data["state_hash"]
+                    language = data.get("language", "python")
+                    test_command = data.get("test_command")
+                    benchmark_command = data.get("benchmark_command")
+                    state_hash = data.get("state_hash", "")
 
                 result = await worker.execute(_Payload())
                 result_key = f"zymis:result:{data['job_id']}"
@@ -167,3 +174,34 @@ async def worker_main(redis_url: str = "redis://localhost:6379/0") -> None:
         except Exception as exc:  # noqa: BLE001
             logger.error("local_worker.poll_error", error=str(exc))
             await asyncio.sleep(5)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """CLI entrypoint for standalone local worker."""
+    import argparse
+    import os
+
+    parser = argparse.ArgumentParser(
+        prog="python -m aiswarm.worker.local_worker",
+        description="Zymis Standalone Local Worker - polls Redis for jobs and executes them locally.",
+    )
+    parser.add_argument(
+        "--redis-url",
+        default=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        help="Redis URL to poll jobs from (default: redis://localhost:6379/0 or $REDIS_URL)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=120.0,
+        help="Subprocess execution timeout in seconds (default: 120.0)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        asyncio.run(worker_main(redis_url=args.redis_url, timeout=args.timeout))
+    except KeyboardInterrupt:
+        logger.info("local_worker.stopped_by_user")
+
+
+if __name__ == "__main__":
+    main()

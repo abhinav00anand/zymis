@@ -73,10 +73,18 @@ def build_orchestrator(
 
     redis_client = _try_build_redis()
 
+    from aiswarm.security.governor import EngineeringGovernor
+
+    governor = EngineeringGovernor(
+        max_daily_budget_usd=float(os.getenv("MAX_DAILY_SPEND_USD", "100.0")),
+        max_session_budget_usd=float(os.getenv("MAX_SESSION_SPEND_USD", "10.0")),
+    )
+
     cost_guard = CostGuard(
         max_daily_usd=float(os.getenv("MAX_DAILY_SPEND_USD", "100.0")),
         max_session_usd=float(os.getenv("MAX_SESSION_SPEND_USD", "10.0")),
         redis_client=redis_client,
+        governor=governor,
     )
     rate_limiter = ProviderRateLimiter()
     task_store = RedisTaskStore(redis_client=redis_client)
@@ -125,12 +133,13 @@ def build_orchestrator(
             "provider_preference", ["novita", "openai", "anthropic"]
         )
         if (
-            os.getenv("ZEPHYR_API_KEY")
-            or os.getenv("ZEPHYR_API_URL")
-            or os.getenv("ZYMIS_PREFERRED_PROVIDER") == "zephyr"
+            os.getenv("VIENTO_API_KEY")
+            or os.getenv("VIENTO_API_URL")
+            or os.getenv("VIENTO_BASE_URL")
+            or os.getenv("ZYMIS_PREFERRED_PROVIDER") == "viento"
         ):
-            if "zephyr" not in pref:
-                pref = ["zephyr"] + pref
+            if "viento" not in pref:
+                pref = ["viento"] + pref
         if adapter_url:
             if "adapter" not in pref:
                 pref = ["adapter"] + pref
@@ -138,13 +147,8 @@ def build_orchestrator(
 
     from aiswarm.agents.host2.manager import Host2CapabilityManager
     from aiswarm.runtime.capability_registry import CapabilityRegistry
-    from aiswarm.security.governor import EngineeringGovernor
 
     capability_registry = CapabilityRegistry()
-    governor = EngineeringGovernor(
-        max_daily_budget_usd=float(os.getenv("MAX_DAILY_SPEND_USD", "100.0")),
-        max_session_budget_usd=float(os.getenv("MAX_SESSION_SPEND_USD", "10.0")),
-    )
     host2_manager = Host2CapabilityManager(
         capability_registry=capability_registry,
         governor=governor,
@@ -245,6 +249,8 @@ def build_orchestrator(
         temperature=0.0,
     )
 
+    from aiswarm.compiler.build_system import BuildSystem
+    build_system = BuildSystem()
     py_compiler = PythonCompiler(timeout=30.0)
     unit_runner = UnitRunner(repo_root=repo_root, timeout=120.0)
     bench_runner = BenchmarkRunner(repo_root=repo_root, timeout=120.0)
@@ -254,7 +260,7 @@ def build_orchestrator(
         role = "compiler"
 
         async def run(self, task: Any) -> None:
-            await py_compiler.compile(task)
+            await build_system.compile(task)
 
     class _TesterAgent:
         role = "tester"

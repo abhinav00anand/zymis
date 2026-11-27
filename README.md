@@ -272,17 +272,17 @@ export SAMBANOVA_API_KEY="your-sambanova-key"
 # Or use OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY, NOVITA_API_KEY, DEEPSEEK_API_KEY
 ```
 
-### ⚡ Zephyr Remote GPU Mesh Provider Integration
+### ⚡ Viento Distributed Edge AI Mesh Integration
 
-Zymis natively integrates with **Zephyr**, allowing your swarms to route LLM workloads directly to remote edge GPUs (vLLM, Ollama, llama.cpp, PyTorch transformers) tunneled via Zephyr's zero-trust WebSocket control plane:
+Zymis natively integrates with **Viento** ([github.com/abhinav00anand/viento](https://github.com/abhinav00anand/viento)), allowing your swarms to route LLM workloads directly to distributed edge GPUs (vLLM, Ollama, llama.cpp, PyTorch transformers) tunneled via Viento's P2P compute routing and ultra-lightweight reverse WebSocket tunnels:
 
 ```bash
-# Connect Zymis to your Zephyr Control Plane
-export ZEPHYR_API_URL="http://localhost:10000"       # or https://viento.onrender.com
-export ZEPHYR_API_KEY="zph_tmp_your_session_token"  # or ZEPHYR_BOOTSTRAP_KEY
+# Connect Zymis to your Viento Mesh Gateway
+export VIENTO_API_URL="http://localhost:8000"
+export VIENTO_API_KEY="vnt_tmp_your_session_token"
 
-# Run Zymis using your remote GPU edge node
-zymis run "Write a FastAPI JWT router" --provider zephyr --file auth.py
+# Run Zymis using your Viento edge node mesh
+zymis run "Write a FastAPI JWT router" --provider viento --file auth.py
 ```
 
 ### 2. Run Swarm via Command Line (CLI)

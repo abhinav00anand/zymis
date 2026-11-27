@@ -72,7 +72,25 @@ class OllamaManager:
         """
         Check if the local Ollama or LM Studio HTTP server is responsive.
         Probes both /api/version (Ollama) and /v1/models (LM Studio / OpenAI compatible).
+        Uses a fast TCP socket probe first to avoid multi-second OS connect timeouts.
         """
+        import socket
+        import urllib.parse
+
+        parsed = urllib.parse.urlsplit(self.base_url)
+        host = parsed.hostname or "127.0.0.1"
+        try:
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        except (ValueError, TypeError):
+            return False
+
+        # Fast TCP pre-flight check (0.3s timeout)
+        try:
+            with socket.create_connection((host, port), timeout=0.3):
+                pass
+        except (OSError, TimeoutError):
+            return False
+
         endpoints = [f"{self.base_url}/api/version", f"{self.base_url}/v1/models"]
         if self.base_url.endswith("/v1"):
             endpoints.append(f"{self.base_url}/models")
@@ -80,7 +98,7 @@ class OllamaManager:
         for url in endpoints:
             req = urllib.request.Request(url, headers={"User-Agent": "Zymis-HealthCheck"})
             try:
-                with urllib.request.urlopen(req, timeout=2) as res:  # nosec B310
+                with urllib.request.urlopen(req, timeout=1.0) as res:  # nosec B310
                     if res.status == 200:
                         logger.info("ollama_manager.service_detected", url=url)
                         return True

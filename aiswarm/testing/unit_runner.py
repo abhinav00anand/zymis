@@ -41,9 +41,12 @@ class UnitRunner:
         logger.info("unit_runner.starting", task_id=task.task_id)
         t0 = time.monotonic()
 
-        # Write generated code to target location
         code = task.generated_code or ""
-        if not code.strip():
+        has_files = bool(
+            getattr(task, "generated_files", None)
+            or (hasattr(task, "metadata") and task.metadata and task.metadata.get("generated_files"))
+        )
+        if not code.strip() and not has_files:
             output = TestOutput(
                 success=False,
                 stdout="No code to test",
@@ -53,61 +56,122 @@ class UnitRunner:
             task.test_output = output
             return output
 
-        for target_file in task.target_files:
-            dest = self._root / target_file
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(code, encoding="utf-8")
+        import os
+        import sys
+        import tempfile
 
-        # Discover test files
-        test_files = self._find_tests(task)
+        # Execute tests inside an isolated sandbox directory without premature writes to repository
+        with tempfile.TemporaryDirectory(prefix="zymis_unit_") as tmp_dir:
+            tmp_root = Path(tmp_dir)
 
-        if not test_files:
-            # No test files — treat as skipped (not failed)
-            output = TestOutput(
-                success=True,
-                total=0,
-                passed=0,
-                skipped=0,
-                stdout="No test files found for this task",
-                duration_seconds=time.monotonic() - t0,
-                numeric_passed=True,
+            file_map: dict[str, str] = {}
+            if hasattr(task, "get_file_map") and callable(task.get_file_map):
+                file_map = task.get_file_map()
+            else:
+                gen_files = getattr(task, "generated_files", None) or (
+                    task.metadata.get("generated_files")
+                    if hasattr(task, "metadata") and task.metadata
+                    else None
+                )
+                if gen_files and isinstance(gen_files, dict):
+                    file_map = dict(gen_files)
+                elif len(task.target_files) > 1 and code:
+                    from aiswarm.core.merge_controller import MergeController
+
+                    parsed = MergeController._parse_multi_file_code(code, task.target_files)
+                    if parsed:
+                        file_map = parsed
+                    else:
+                        file_map = {task.target_files[0]: code}
+                        for tf in task.target_files[1:]:
+                            file_map[tf] = ""
+                elif task.target_files:
+                    file_map = {task.target_files[0]: code}
+                elif code:
+                    file_map = {"main.py": code}
+
+            # Ensure all target_files are in file_map so none are silently dropped
+            for tf in task.target_files:
+                if tf not in file_map:
+                    file_map[tf] = ""
+
+            # Write all target files to tmp_root with sandbox directory traversal protection
+            for target_file, file_content in file_map.items():
+                target_path = Path(target_file)
+                if target_path.is_absolute() or target_file.startswith(("/", "\\")) or bool(target_path.anchor):
+                    target_path = Path(*target_path.parts[1:]) if len(target_path.parts) > 1 else Path(target_path.name)
+                dest = (tmp_root / target_path).resolve()
+                try:
+                    dest.relative_to(tmp_root.resolve())
+                except ValueError:
+                    dest = tmp_root / target_path.name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(file_content, encoding="utf-8")
+
+            # Discover test files
+            test_files = self._find_tests(task, tmp_root)
+
+            if not test_files:
+                # No test files — treat as skipped (not failed)
+                output = TestOutput(
+                    success=True,
+                    total=0,
+                    passed=0,
+                    skipped=0,
+                    stdout="No test files found for this task",
+                    duration_seconds=time.monotonic() - t0,
+                    numeric_passed=True,
+                )
+                task.test_output = output
+                return output
+
+            # Run pytest with isolated tmp_root prioritized in PYTHONPATH
+            run_env = os.environ.copy()
+            existing_pythonpath = run_env.get("PYTHONPATH", "")
+            run_env["PYTHONPATH"] = (
+                f"{tmp_root}{os.pathsep}{self._root.resolve()}{os.pathsep}{existing_pythonpath}"
+                if existing_pythonpath
+                else f"{tmp_root}{os.pathsep}{self._root.resolve()}"
             )
-            task.test_output = output
-            return output
 
-        # Run pytest
-        cmd = [
-            "python",
-            "-m",
-            "pytest",
-            *test_files,
-            "--tb=short",
-            "--no-header",
-            "-q",
-            f"--timeout={self._timeout}",
-        ]
+            cmd = [
+                sys.executable,
+                "-m",
+                "pytest",
+                *test_files,
+                "--tb=short",
+                "--no-header",
+                "-q",
+            ]
 
-        try:
-            loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(
-                None,
-                lambda: subprocess.run(
-                    cmd,
-                    cwd=str(self._root),
-                    capture_output=True,
-                    text=True,
-                    timeout=self._timeout + 10,
-                ),
-            )
-        except subprocess.TimeoutExpired:
-            output = TestOutput(
-                success=False,
-                stdout="",
-                stderr=f"Test run timed out after {self._timeout}s",
-                duration_seconds=time.monotonic() - t0,
-            )
-            task.test_output = output
-            return output
+            try:
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:
+                    loop = asyncio.get_event_loop()
+
+                result = await loop.run_in_executor(
+                    None,
+                    lambda: subprocess.run(
+                        cmd,
+                        cwd=str(self._root),
+                        env=run_env,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=self._timeout + 10,
+                    ),
+                )
+            except subprocess.TimeoutExpired:
+                output = TestOutput(
+                    success=False,
+                    stdout="",
+                    stderr=f"Test run timed out after {self._timeout}s",
+                    duration_seconds=time.monotonic() - t0,
+                )
+                task.test_output = output
+                return output
 
         duration = time.monotonic() - t0
         parsed = self._parse_pytest_output(result.stdout + result.stderr)
@@ -136,21 +200,72 @@ class UnitRunner:
         )
         return output
 
-    def _find_tests(self, task: Task) -> list[str]:
+    def _find_tests(self, task: Task, tmp_root: Path | None = None) -> list[str]:
         """Discover test files related to the task's target files."""
         test_files: list[str] = []
         for target in task.target_files:
-            stem = Path(target).stem
-            # Common patterns: test_<stem>.py, <stem>_test.py, tests/<stem>/
-            candidates = [
+            target_path = Path(target)
+            name = target_path.name
+            stem = target_path.stem
+            parent = target_path.parent
+
+            # Check if target itself is already a test file
+            is_test_file = (
+                (name.startswith("test_") and target_path.suffix == ".py")
+                or name.endswith("_test.py")
+            )
+            if is_test_file:
+                if tmp_root and (tmp_root / target).exists():
+                    p = str(tmp_root / target)
+                    if p not in test_files:
+                        test_files.append(p)
+                    continue
+                elif (self._root / target).exists():
+                    p = str(target)
+                    if p not in test_files:
+                        test_files.append(p)
+                    continue
+
+                # If target was given as basename, check common test directories
+                found_in_common = False
+                for prefix in ["tests/unit", "tests"]:
+                    cand = f"{prefix}/{name}"
+                    if tmp_root and (tmp_root / cand).exists():
+                        p = str(tmp_root / cand)
+                        if p not in test_files:
+                            test_files.append(p)
+                        found_in_common = True
+                        break
+                    elif (self._root / cand).exists():
+                        if cand not in test_files:
+                            test_files.append(cand)
+                        found_in_common = True
+                        break
+                if found_in_common:
+                    continue
+
+            # Target is a source file — look for associated tests
+            candidates: list[str] = []
+            for c in [
+                str(parent / f"test_{stem}.py"),
+                str(parent / f"{stem}_test.py"),
                 f"tests/unit/test_{stem}.py",
                 f"tests/unit/{stem}_test.py",
                 f"tests/test_{stem}.py",
                 f"test_{stem}.py",
-            ]
+            ]:
+                c_norm = Path(c).as_posix()
+                if c_norm not in candidates:
+                    candidates.append(c_norm)
+
             for c in candidates:
-                if (self._root / c).exists():
-                    test_files.append(c)
+                if tmp_root and (tmp_root / c).exists():
+                    p = str(tmp_root / c)
+                    if p not in test_files:
+                        test_files.append(p)
+                elif (self._root / c).exists():
+                    if c not in test_files:
+                        test_files.append(c)
         return test_files
 
     def _parse_pytest_output(self, output: str) -> dict[str, int]:

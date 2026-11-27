@@ -5,10 +5,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [0.1.3] - 2026-08-31
 
-### ⚡ Zephyr Distributed Remote GPU Mesh Integration
-- **Zephyr LLM Adapter (`ZephyrAdapter`)**: Added native integration with Zephyr zero-trust edge inference mesh in `aiswarm/llm/zephyr.py`. Enables Zymis swarms to route code generation workloads directly to remote GPUs (vLLM, Ollama, llama.cpp, PyTorch transformers) tunneled via Zephyr's WebSocket control plane.
-- **Provider Router Registration**: Registered `"zephyr"` into `ProviderRouter` in `aiswarm/llm/provider_router.py` with fallback support and `ZEPHYR_SELECTED_MODEL` environment variable support.
-- **Security & Secret Redaction**: Added Zephyr token patterns (`zph_tmp_...`, `zph_job_...`, `ZEPHYR_BOOTSTRAP_KEY`) to `SecretRedactor` (`aiswarm/security/redaction.py`) and `APIKeyValidator` (`aiswarm/security/auth.py`).
+### ⚡ Viento Distributed Remote GPU Mesh Integration
+- **Viento LLM Adapter (`VientoAdapter`)**: Added native integration with Viento distributed edge inference mesh in `aiswarm/llm/viento.py` ([github.com/abhinav00anand/viento](https://github.com/abhinav00anand/viento)). Enables Zymis swarms to route code generation workloads directly to remote edge GPUs (vLLM, Ollama, llama.cpp, PyTorch transformers) tunneled via Viento's P2P mesh control plane and streaming token transport.
+- **Provider Router Registration**: Registered `"viento"` into `ProviderRouter` in `aiswarm/llm/provider_router.py` with fallback support and `VIENTO_SELECTED_MODEL` environment variable support.
+- **Security & Secret Redaction**: Added Viento token patterns (`vnt_tmp_...`, `vnt_job_...`, `VIENTO_BOOTSTRAP_KEY`) to `SecretRedactor` (`aiswarm/security/redaction.py`) and `APIKeyValidator` (`aiswarm/security/auth.py`).
 
 ---
 

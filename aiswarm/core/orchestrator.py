@@ -172,8 +172,11 @@ class Orchestrator:
         task.started_at = datetime.now(timezone.utc)
         self._deadlock_detector.notify_state_change(task)
 
-        if self._task_store and hasattr(self._task_store, "put"):
-            await self._task_store.put(task)
+        if self._task_store:
+            if hasattr(self._task_store, "save"):
+                await self._task_store.save(task)
+            elif hasattr(self._task_store, "put"):
+                await self._task_store.put(task)
 
         await self._bus.publish(
             Event(
@@ -201,9 +204,12 @@ class Orchestrator:
                 logger.error("orchestrator.execute_error", task_id=task.task_id, error=str(exc))
             finally:
                 save_task(task)
-                if self._task_store and hasattr(self._task_store, "put"):
+                if self._task_store:
                     try:
-                        await self._task_store.put(task)
+                        if hasattr(self._task_store, "save"):
+                            await self._task_store.save(task)
+                        elif hasattr(self._task_store, "put"):
+                            await self._task_store.put(task)
                     except Exception as exc:
                         logger.warning(
                             "orchestrator.task_store_update_error",
@@ -228,21 +234,69 @@ class Orchestrator:
                 )
 
     async def get_task(self, task_id: str) -> Task | None:
-        return self._tasks.get(task_id)
+        task = self._tasks.get(task_id)
+        if task is not None:
+            return task
+        if self._task_store:
+            try:
+                if hasattr(self._task_store, "get"):
+                    res = self._task_store.get(task_id)
+                    stored_task = await res if asyncio.iscoroutine(res) else res
+                    if stored_task:
+                        self._tasks[task_id] = stored_task
+                        return stored_task
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "orchestrator.task_store_get_error",
+                    task_id=task_id,
+                    error=str(exc),
+                )
+        return None
 
     async def list_tasks(self, state: TaskState | None = None) -> list[Task]:
+        if self._task_store:
+            try:
+                store_tasks = None
+                if hasattr(self._task_store, "get_all"):
+                    res = self._task_store.get_all()
+                    store_tasks = await res if asyncio.iscoroutine(res) else res
+                elif hasattr(self._task_store, "list"):
+                    res = self._task_store.list()
+                    store_tasks = await res if asyncio.iscoroutine(res) else res
+                if store_tasks:
+                    for t in store_tasks:
+                        if t.task_id not in self._tasks:
+                            self._tasks[t.task_id] = t
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "orchestrator.task_store_list_error",
+                    error=str(exc),
+                )
+
         tasks = list(self._tasks.values())
         if state:
             tasks = [t for t in tasks if t.state == state]
         return tasks
 
     async def cancel_task(self, task_id: str) -> bool:
-        task = self._tasks.get(task_id)
+        task = await self.get_task(task_id)
         if not task:
             return False
         if not StateMachine.is_terminal(task.state):
             task.transition(TaskState.CANCELLED, "Cancelled by operator", agent="orchestrator")
             save_task(task)
+            if self._task_store:
+                try:
+                    if hasattr(self._task_store, "save"):
+                        await self._task_store.save(task)
+                    elif hasattr(self._task_store, "put"):
+                        await self._task_store.put(task)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "orchestrator.task_store_cancel_error",
+                        task_id=task_id,
+                        error=str(exc),
+                    )
         return True
 
     async def _get_active_tasks(self) -> list[Task]:
@@ -275,9 +329,20 @@ class Orchestrator:
 
         # Escalate to Boss agent
         boss = self.get_agent("boss")
-        if boss:
+        if boss and task.state == TaskState.DEADLOCK:
             try:
-                await boss.handle_deadlock(task)
+                directive = await boss.handle_deadlock(task)
+                if (
+                    directive.get("action") == "RETRY_WITH_DIRECTIVE"
+                    and task.state == TaskState.ESCALATED
+                ):
+                    StateMachine.transition(
+                        task,
+                        TaskState.PROMPTED,
+                        reason="Resuming execution with Boss corrective directive",
+                        agent="orchestrator",
+                    )
+                    asyncio.create_task(self._execute(task), name=f"task:{task.task_id}:resumed")
             except Exception as exc:  # noqa: BLE001
                 logger.error("orchestrator.boss_escalation_error", error=str(exc))
 

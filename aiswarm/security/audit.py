@@ -77,6 +77,33 @@ class AuditLedger:
         except Exception as exc:  # noqa: BLE001
             logger.warning("audit.load_error", error=str(exc))
 
+    def record_event(
+        self,
+        event_type: str,
+        agent: str = "unknown",
+        details: dict[str, Any] | None = None,
+        task_id: str | None = None,
+    ) -> None:
+        """Synchronous record helper for audit events."""
+        meta = details or {}
+        tid = task_id or meta.get("task_id")
+        event = AuditEvent(
+            event_type=event_type,
+            actor=agent,
+            action=meta.get("action", event_type),
+            outcome=meta.get("outcome", "SUCCESS"),
+            task_id=tid,
+            metadata=meta,
+        )
+        self._events.append(event)
+        if self._persist_path:
+            try:
+                self._persist_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self._persist_path, "a", encoding="utf-8") as f:
+                    f.write(event.model_dump_json() + "\n")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("audit.write_error", error=str(exc))
+
     async def record(
         self,
         event_type: "EventType | str",

@@ -6,12 +6,14 @@ Provides capability lookup, registration, and safe execution through sandboxing 
 
 from __future__ import annotations
 
-import asyncio
-from typing import Any, Callable
+import inspect
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, cast
 
 from aiswarm.schemas.capabilities import CapabilityHandle, CapabilityRequest
 from aiswarm.security.sandbox import ExecutionSandbox
-
+from aiswarm.tools import TOOL_NAMES, ToolAccessMode, ToolRegistry
 from aiswarm.utils.compat_log import get_logger
 
 logger = get_logger(__name__)
@@ -20,8 +22,18 @@ logger = get_logger(__name__)
 class CapabilityRegistry:
     """Registry maintaining available tools, CLI adapters, workers, and helper agents."""
 
-    def __init__(self, sandbox: ExecutionSandbox | None = None) -> None:
-        self.sandbox = sandbox or ExecutionSandbox()
+    def __init__(
+        self,
+        sandbox: ExecutionSandbox | None = None,
+        workspace_root: str | Path | None = None,
+        tool_registry: ToolRegistry | None = None,
+    ) -> None:
+        self.sandbox = sandbox or ExecutionSandbox(workspace_dir=workspace_root)
+        effective_root = workspace_root or self.sandbox.workspace_dir
+        self.tool_registry = tool_registry or ToolRegistry(
+            workspace_root=effective_root,
+            sandbox=self.sandbox,
+        )
         self._handlers: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self._register_default_capabilities()
 
@@ -35,6 +47,26 @@ class CapabilityRegistry:
         self.register("cpp_compile", self._handle_cpp_compile)
         self.register("cpp_test", self._handle_cpp_test)
         self.register("custom_test", self._handle_custom_test)
+
+        for tool_name in TOOL_NAMES:
+            self.register(tool_name, self._make_native_tool_handler(tool_name))
+
+    def _make_native_tool_handler(self, tool_name: str) -> Callable[[dict[str, Any]], Any]:
+        async def _handler(params: dict[str, Any]) -> dict[str, Any]:
+            tool_params = dict(params)
+            raw_mode = tool_params.pop("mode", ToolAccessMode.READ_ONLY)
+            result = await self.tool_registry.execute(tool_name, tool_params, mode=raw_mode)
+            return result.to_dict()
+
+        return _handler
+
+    def has_capability(self, name: str) -> bool:
+        """Return True if a capability handler is registered."""
+        return name.lower() in self._handlers
+
+    def list_capabilities(self) -> list[str]:
+        """Return sorted list of registered capability names."""
+        return sorted(self._handlers)
 
     def register(self, name: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Register a new capability handler."""
@@ -60,7 +92,7 @@ class CapabilityRegistry:
             handler = self._handlers[cap_name]
 
             # Execute handler (supports both async and sync handlers)
-            if asyncio.iscoroutinefunction(handler):
+            if inspect.iscoroutinefunction(handler):
                 result = await handler(request.parameters)
             else:
                 result = handler(request.parameters)
@@ -143,14 +175,20 @@ class CapabilityRegistry:
         compiler = CppCompiler(sandbox=self.sandbox)
         source_files = params.get("source_files") or [params.get("path", "main.cpp")]
         out_bin = params.get("output_binary", "main.exe")
-        return await compiler.compile(source_files=source_files, output_binary=out_bin)
+        return cast(
+            "dict[str, Any]",
+            await compiler.compile(source_files=source_files, output_binary=out_bin),
+        )
 
     async def _handle_cpp_test(self, params: dict[str, Any]) -> dict[str, Any]:
         from aiswarm.compiler.cpp import CppCompiler
 
         compiler = CppCompiler(sandbox=self.sandbox)
         out_bin = params.get("output_binary", "main.exe")
-        return await compiler.run_tests(test_binary=out_bin)
+        return cast(
+            "dict[str, Any]",
+            await compiler.run_tests(test_binary=out_bin),
+        )
 
     async def _handle_custom_test(self, params: dict[str, Any]) -> dict[str, Any]:
         test_cmd = params.get("test_command") or params.get("command") or ["pytest"]

@@ -4,6 +4,14 @@ Pytest configuration and shared fixtures.
 
 from __future__ import annotations
 
+import sys
+# Guard against broken C-extension wheels (e.g. ujson DLL load failure on Windows/Python 3.14+)
+if "ujson" not in sys.modules:
+    try:
+        import ujson  # noqa: F401
+    except ImportError:
+        sys.modules["ujson"] = None  # type: ignore[assignment]
+
 from pathlib import Path
 
 import pytest

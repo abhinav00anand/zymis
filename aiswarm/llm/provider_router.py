@@ -15,7 +15,7 @@ from aiswarm.llm.gemini import GeminiAdapter
 from aiswarm.llm.deepseek import DeepSeekAdapter
 from aiswarm.llm.bedrock import BedrockAdapter
 from aiswarm.llm.local_models import LocalModelAdapter
-from aiswarm.llm.zephyr import ZephyrAdapter
+from aiswarm.llm.viento import VientoAdapter
 from aiswarm.core.cost_guard import CostGuard, CostLimitExceeded
 from aiswarm.core.rate_limiter import ProviderRateLimiter
 
@@ -76,10 +76,10 @@ _KNOWN_PROVIDER_MODELS: dict[str, set[str]] = {
     },
     "gemini": {"gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"},
     "deepseek": {"deepseek-chat", "deepseek-reasoner"},
-    "zephyr": {
-        "zephyr/llama-3.1-70b",
-        "zephyr/qwen2.5-coder-32b",
-        "zephyr/codestral",
+    "viento": {
+        "viento/llama-3.1-70b",
+        "viento/qwen2.5-coder-32b",
+        "viento/codestral",
         "llama3.1:8b",
         "llama3",
         "llama3:8b",
@@ -111,7 +111,7 @@ _PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "anthropic": "claude-3-5-sonnet-20241022",
     "gemini": "gemini-2.0-flash",
     "deepseek": "deepseek-chat",
-    "zephyr": os.getenv("ZEPHYR_SELECTED_MODEL", "zephyr/llama-3.1-70b"),
+    "viento": os.getenv("VIENTO_SELECTED_MODEL", "viento/llama-3.1-70b"),
     "local": os.getenv("OLLAMA_SELECTED_MODEL", "llama3.2:3b"),
 }
 
@@ -231,9 +231,9 @@ def _build_providers() -> dict[str, BaseLLMAdapter]:
             api_key=os.getenv("DEEPSEEK_API_KEY", ""),
         ),
         "bedrock": BedrockAdapter(),
-        "zephyr": ZephyrAdapter(
-            api_key=os.getenv("ZEPHYR_API_KEY") or os.getenv("ZEPHYR_BOOTSTRAP_KEY"),
-            base_url=os.getenv("ZEPHYR_API_URL"),
+        "viento": VientoAdapter(
+            api_key=os.getenv("VIENTO_API_KEY"),
+            base_url=os.getenv("VIENTO_API_URL") or os.getenv("VIENTO_BASE_URL"),
         ),
         "local": LocalModelAdapter(),
     }
@@ -315,20 +315,25 @@ class ProviderRouter:
                 "DEEPSEEK_API_KEY",
                 "SAMBANOVA_API_KEY",
                 "NOVITA_API_KEY",
-                "ZEPHYR_API_KEY",
-                "ZEPHYR_BOOTSTRAP_KEY",
+                "VIENTO_API_KEY",
             )
         )
         if provider_preference:
             order = list(provider_preference)
             if (
-                os.getenv("ZEPHYR_API_KEY") or os.getenv("ZEPHYR_API_URL")
-            ) and "zephyr" not in order:
-                order = ["zephyr"] + order
+                os.getenv("VIENTO_API_KEY")
+                or os.getenv("VIENTO_API_URL")
+                or os.getenv("VIENTO_BASE_URL")
+            ) and "viento" not in order:
+                order = ["viento"] + order
         else:
-            order = ["novita", "zephyr", "openai", "anthropic", "deepseek", "local"]
-            if os.getenv("ZEPHYR_API_KEY") or os.getenv("ZEPHYR_API_URL"):
-                order = ["zephyr"] + [p for p in order if p != "zephyr"]
+            order = ["novita", "viento", "openai", "anthropic", "deepseek", "local"]
+            if (
+                os.getenv("VIENTO_API_KEY")
+                or os.getenv("VIENTO_API_URL")
+                or os.getenv("VIENTO_BASE_URL")
+            ):
+                order = ["viento"] + [p for p in order if p != "viento"]
             if os.getenv("OPENAI_API_ADAPTER_URL") and not has_cloud_keys:
                 order = ["adapter"] + order
 
@@ -366,13 +371,21 @@ class ProviderRouter:
                     temperature=temperature,
                 )
 
+                # Copy kwargs per attempt so provider-specific defaults (e.g. do_sample) never leak
+                call_kwargs = dict(kwargs)
+                if call_kwargs.get("tools") is None or call_kwargs.get("tools") == []:
+                    call_kwargs.pop("tools", None)
+                    call_kwargs.pop("tool_choice", None)
+                elif call_kwargs.get("tool_choice") is None:
+                    call_kwargs.pop("tool_choice", None)
+
                 # Cap tokens if using adapter or in notebook mode
                 target_max_tokens = max_tokens
                 if provider_name == "adapter" or is_notebook:
                     if target_max_tokens > 1024:
                         target_max_tokens = 1024
-                    if "do_sample" not in kwargs:
-                        kwargs["do_sample"] = False
+                    if "do_sample" not in call_kwargs:
+                        call_kwargs["do_sample"] = False
 
                 async with self._rate_limiter.acquire(provider_name):
                     response = await provider.chat(
@@ -380,7 +393,7 @@ class ProviderRouter:
                         model=resolved_model,
                         temperature=temperature,
                         max_tokens=target_max_tokens,
-                        **kwargs,
+                        **call_kwargs,
                     )
 
                 self._total_tokens += response.total_tokens

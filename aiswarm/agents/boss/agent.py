@@ -187,7 +187,8 @@ Your JSON response must specify exactly what the coder should do differently.
         response = await self.call_llm(messages, task=task, temperature=0.0)
         directive = self._parse_response(response.content)
 
-        if directive.get("action") == "RETRY_WITH_DIRECTIVE":
+        action = directive.get("action")
+        if action == "RETRY_WITH_DIRECTIVE":
             task.boss_override = directive.get("directive", "")
             task.retry_count = 0  # reset retry counter after boss intervention
             StateMachine.transition(
@@ -200,14 +201,62 @@ Your JSON response must specify exactly what the coder should do differently.
             logger.info(
                 "boss.deadlock_resolved",
                 task_id=task.task_id,
-                action=directive.get("action"),
+                action=action,
             )
-        elif directive.get("action") == "REJECT":
+        elif action == "REJECT":
             StateMachine.transition(
                 task,
                 TaskState.REJECTED,
                 reason=f"Boss rejected: {directive.get('root_cause', '')}",
                 agent="boss",
+                evidence={"directive": directive},
+            )
+            logger.info(
+                "boss.deadlock_rejected",
+                task_id=task.task_id,
+                action=action,
+            )
+        elif action == "ESCALATE":
+            from datetime import datetime, timezone
+
+            task.boss_override = directive.get("directive", "")
+            task.escalated_at = datetime.now(timezone.utc)
+            escalation_reason = directive.get(
+                "root_cause", directive.get("directive", "Escalated by Boss")
+            )
+            StateMachine.transition(
+                task,
+                TaskState.ESCALATED,
+                reason=f"Boss escalation: {escalation_reason}",
+                agent="boss",
+                evidence={"directive": directive},
+            )
+            logger.warning(
+                "boss.deadlock_escalated",
+                task_id=task.task_id,
+                action=action,
+            )
+        elif action == "DECOMPOSE":
+            task.boss_override = directive.get("directive", "")
+            if not hasattr(task, "metadata") or task.metadata is None:
+                task.metadata = {}
+            if directive.get("subtasks"):
+                task.metadata["decomposed_subtasks"] = directive.get("subtasks")
+            task.metadata["decomposition_directive"] = directive
+            decomp_reason = directive.get(
+                "root_cause", "Task marked for decomposition"
+            )
+            StateMachine.transition(
+                task,
+                TaskState.ESCALATED,
+                reason=f"Boss decomposition: {decomp_reason}",
+                agent="boss",
+                evidence={"directive": directive},
+            )
+            logger.info(
+                "boss.deadlock_decomposed",
+                task_id=task.task_id,
+                action=action,
             )
 
         return directive

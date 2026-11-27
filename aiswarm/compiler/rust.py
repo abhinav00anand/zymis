@@ -37,6 +37,7 @@ class RustCompiler:
         finally:
             src.unlink(missing_ok=True)
             out_bin.unlink(missing_ok=True)
+            out_bin.with_suffix(".exe").unlink(missing_ok=True)
         output = CompilerOutput(
             success=result.returncode == 0,
             stdout=result.stdout[:2000],

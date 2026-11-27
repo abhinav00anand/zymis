@@ -57,6 +57,46 @@ class TestStateMachine:
         assert StateMachine.is_terminal(TaskState.CANCELLED)
         assert not StateMachine.is_terminal(TaskState.NEW)
         assert not StateMachine.is_terminal(TaskState.REVIEWED)
+        assert not StateMachine.is_terminal(TaskState.ESCALATED)
+
+    def test_fast_route_transitions(self) -> None:
+        """Verify transitions required by the FAST execution route."""
+        task = _make_task(state=TaskState.GENERATED)
+        assert StateMachine.can_transition(TaskState.GENERATED, TaskState.COMPILED)
+        StateMachine.transition(task, TaskState.COMPILED, "fast compile", agent="compiler")
+        assert task.state == TaskState.COMPILED
+
+        StateMachine.transition(task, TaskState.TESTED, "fast test", agent="tester")
+        assert task.state == TaskState.TESTED
+
+        assert StateMachine.can_transition(TaskState.TESTED, TaskState.MERGED)
+        StateMachine.transition(task, TaskState.MERGED, "fast merge", agent="merge_controller")
+        assert task.state == TaskState.MERGED
+
+    def test_fast_route_escalation_to_production(self) -> None:
+        """Verify GENERATED -> PROMPTED transition when fast route escalates to production."""
+        task = _make_task(state=TaskState.GENERATED)
+        assert StateMachine.can_transition(TaskState.GENERATED, TaskState.PROMPTED)
+        StateMachine.transition(task, TaskState.PROMPTED, "re-prompting for production", agent="workflow_engine")
+        assert task.state == TaskState.PROMPTED
+
+    def test_deadlock_and_escalation_lifecycle(self) -> None:
+        """Verify that DEADLOCK and ESCALATED support recovery and boss resumption."""
+        task = _make_task(state=TaskState.DEADLOCK)
+        assert StateMachine.can_transition(TaskState.DEADLOCK, TaskState.ESCALATED)
+        assert StateMachine.can_transition(TaskState.DEADLOCK, TaskState.PROMPTED)
+        assert StateMachine.can_transition(TaskState.DEADLOCK, TaskState.REJECTED)
+        assert StateMachine.can_transition(TaskState.DEADLOCK, TaskState.MERGED)
+
+        # Transition to ESCALATED and verify it is non-terminal
+        StateMachine.transition(task, TaskState.ESCALATED, "escalate to boss", agent="boss")
+        assert task.state == TaskState.ESCALATED
+        assert not StateMachine.is_terminal(task.state)
+
+        # Boss restarts task: ESCALATED -> PROMPTED
+        assert StateMachine.can_transition(TaskState.ESCALATED, TaskState.PROMPTED)
+        StateMachine.transition(task, TaskState.PROMPTED, "boss restart", agent="workflow_engine")
+        assert task.state == TaskState.PROMPTED
 
     def test_state_history_recorded(self) -> None:
         task = _make_task()

@@ -51,6 +51,9 @@ Compiler errors (if any):
 Test failures (if any):
 {test_failures}
 
+Self-healing diagnosis (if any):
+{self_healing_diagnosis}
+
 Boss directive (if any):
 {boss_directive}
 
@@ -91,7 +94,25 @@ class CoderAgent(BaseAgent):
         code = self._clean_code(response.content)
         task.generated_code = code
         task.generated_code_hash = hashlib.sha256(code.encode()).hexdigest()
-        # Clear previous review results for the new attempt
+
+        # Parse multi-file outputs if task targets multiple files
+        if len(task.target_files) > 1:
+            from aiswarm.core.merge_controller import MergeController
+
+            parsed = MergeController._parse_multi_file_code(code, task.target_files)
+            if parsed:
+                task.generated_files = parsed
+                task.metadata["generated_files"] = parsed
+            else:
+                file_map = {task.target_files[0]: code}
+                for tf in task.target_files[1:]:
+                    file_map[tf] = ""
+                task.generated_files = file_map
+                task.metadata["generated_files"] = file_map
+
+        # Archive previous review results into history before starting fresh evaluation
+        if task.reviews:
+            task.metadata.setdefault("review_history", []).extend(task.reviews)
         task.reviews = []
         task.compiler_output = None
         task.test_output = None
@@ -112,12 +133,19 @@ class CoderAgent(BaseAgent):
 
         if task.retry_count > 0 and task.generated_code is not None:
             # Revision prompt
+            diag = task.metadata.get("self_healing_diagnosis", {})
+            diag_str = (
+                f"[{diag.get('category')}] {diag.get('repair_suggestion')}"
+                if diag
+                else "(none)"
+            )
             revision_content = _REVISION_PREFIX.format(
                 reasons="\n".join(f"  - {r}" for r in task.rejection_reasons()) or "(none)",
                 compiler_errors=task.compiler_output.stderr[:2000]
                 if task.compiler_output
                 else "(none)",
                 test_failures=task.test_output.stdout[:2000] if task.test_output else "(none)",
+                self_healing_diagnosis=diag_str,
                 boss_directive=task.boss_override or "(none)",
                 previous_code=task.generated_code[:4000],
             )
@@ -133,13 +161,22 @@ class CoderAgent(BaseAgent):
                 "\n".join(f"  ✓ {c}" for c in task.acceptance_criteria) or "  (none specified)"
             )
 
+            multi_file_note = ""
+            if len(task.target_files) > 1:
+                multi_file_note = (
+                    "\nMULTI-FILE REQUIREMENT:\n"
+                    "You are generating multiple files. Preface EACH file with:\n"
+                    "### FILE: <relative_path>\n"
+                    "followed by the full implementation of that file.\n"
+                )
+
             user_content = f"""
 Implement the following task at production quality.
 
 Task: {task.title}
 Language: {task.target_language}
 Target file(s): {", ".join(task.target_files)}
-
+{multi_file_note}
 Implementation blueprint:
 {plan_text}
 
