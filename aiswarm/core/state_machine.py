@@ -14,7 +14,8 @@ VALID_TRANSITIONS: set[tuple[TaskState, TaskState]] = {
     (TaskState.NEW, TaskState.PROMPTED),
     (TaskState.PROMPTED, TaskState.GENERATED),
     (TaskState.GENERATED, TaskState.PRECHECKED),
-    (TaskState.GENERATED, TaskState.COMPILED),  # fast route bypasses precheck & review
+    (TaskState.GENERATED, TaskState.COMPILED),
+    (TaskState.PRECHECKED, TaskState.COMPILED),  # single-lane direct path
     (TaskState.PRECHECKED, TaskState.REVIEWED),
     (TaskState.REVIEWED, TaskState.COMPILED),
     (TaskState.COMPILED, TaskState.TESTED),

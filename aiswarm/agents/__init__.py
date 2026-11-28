@@ -1,9 +1,9 @@
-"""Agent hierarchy."""
+"""Zymis Single-Lane Agent Core."""
 
-from aiswarm.agents.host1.router import Host1Router
-from aiswarm.agents.host2.manager import Host2CapabilityManager
+from aiswarm.agents.base.agent import BaseAgent
+from aiswarm.agents.coder.agent import CoderAgent
 
 __all__ = [
-    "Host1Router",
-    "Host2CapabilityManager",
+    "BaseAgent",
+    "CoderAgent",
 ]

@@ -31,7 +31,15 @@ class BaseAgent(ABC):
     ) -> None:
         self._router = router
         self._model = model
-        self._provider_pref = provider_preference or ["novita", "openai", "anthropic"]
+        self._provider_pref = provider_preference or [
+            "novita",
+            "viento",
+            "openai",
+            "anthropic",
+            "gemini",
+            "deepseek",
+            "local",
+        ]
         self._temperature = temperature
         self._max_tokens = max_tokens
         self._config = config or {}

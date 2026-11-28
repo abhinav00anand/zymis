@@ -153,23 +153,10 @@ class MergeController:
         return {}
 
     def _gate_critic_approval(self, task: Task) -> None:
-        from aiswarm.schemas.routing import ExecutionMode
-
-        metadata = getattr(task, "metadata", {}) or {}
-        decision = metadata.get("route_decision")
-        is_fast = False
-        if decision:
-            route = getattr(decision, "route", None)
-            if route == ExecutionMode.FAST or route == "FAST":
-                is_fast = True
-
-        if is_fast:
-            # FAST route tasks bypass critic reviews by design
-            logger.info("merge.critic_gate_bypassed_for_fast_mode", task_id=task.task_id)
+        """In single-lane mode, critic reviews are optional; security vetoes are still honored if present."""
+        if not task.reviews:
             return
 
-        if not task.reviews:
-            raise MergeGateError("No critic reviews found.")
         if task.is_security_vetoed():
             raise MergeGateError("Security critic issued a veto — merge blocked unconditionally.")
         if not task.is_approved():

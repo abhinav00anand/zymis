@@ -16,7 +16,7 @@ _DEFAULTS: dict[str, dict[str, int]] = {
     "novita": {"rpm": 60, "concurrency": 5},
     "openai": {"rpm": 60, "concurrency": 5},
     "anthropic": {"rpm": 50, "concurrency": 4},
-    "gemini": {"rpm": 60, "concurrency": 5},
+    "gemini": {"rpm": 5, "concurrency": 1},
     "deepseek": {"rpm": 30, "concurrency": 3},
     "bedrock": {"rpm": 30, "concurrency": 3},
     "viento": {"rpm": 60, "concurrency": 2},

@@ -30,21 +30,21 @@ _MODEL_FALLBACK: dict[str, dict[str, str]] = {
     "meta-llama/llama-3.1-405b-instruct": {
         "openai": "gpt-4o",
         "anthropic": "claude-3-5-sonnet-20241022",
-        "gemini": "gemini-2.0-flash",
+        "gemini": "gemini-2.5-flash",
         "deepseek": "deepseek-chat",
         "local": os.getenv("OLLAMA_SELECTED_MODEL", "llama3.1:8b"),
     },
     "meta-llama/llama-3.1-70b-instruct": {
         "openai": "gpt-4o-mini",
         "anthropic": "claude-3-5-haiku-20241022",
-        "gemini": "gemini-2.0-flash",
+        "gemini": "gemini-2.5-flash",
         "deepseek": "deepseek-chat",
         "local": os.getenv("OLLAMA_SELECTED_MODEL", "llama3.1:8b"),
     },
     "meta-llama/llama-3.1-8b-instruct": {
         "openai": "gpt-4o-mini",
         "anthropic": "claude-3-5-haiku-20241022",
-        "gemini": "gemini-2.0-flash",
+        "gemini": "gemini-2.5-flash",
         "deepseek": "deepseek-chat",
         "local": "llama3",
     },
@@ -74,7 +74,14 @@ _KNOWN_PROVIDER_MODELS: dict[str, set[str]] = {
         "claude-3-sonnet-20240229",
         "claude-3-haiku-20240307",
     },
-    "gemini": {"gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash"},
+    "gemini": {
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-3.8-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-pro",
+        "gemini-1.5-flash",
+    },
     "deepseek": {"deepseek-chat", "deepseek-reasoner"},
     "viento": {
         "viento/llama-3.1-70b",
@@ -109,7 +116,7 @@ _KNOWN_PROVIDER_MODELS: dict[str, set[str]] = {
 _PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-4o",
     "anthropic": "claude-3-5-sonnet-20241022",
-    "gemini": "gemini-2.0-flash",
+    "gemini": "gemini-2.5-flash",
     "deepseek": "deepseek-chat",
     "viento": os.getenv("VIENTO_SELECTED_MODEL", "viento/llama-3.1-70b"),
     "local": os.getenv("OLLAMA_SELECTED_MODEL", "llama3.2:3b"),
@@ -327,7 +334,7 @@ class ProviderRouter:
             ) and "viento" not in order:
                 order = ["viento"] + order
         else:
-            order = ["novita", "viento", "openai", "anthropic", "deepseek", "local"]
+            order = ["novita", "viento", "openai", "anthropic", "gemini", "deepseek", "local"]
             if (
                 os.getenv("VIENTO_API_KEY")
                 or os.getenv("VIENTO_API_URL")

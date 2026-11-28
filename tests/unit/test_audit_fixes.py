@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiswarm.schemas.task import Task, TaskState
 from aiswarm.core.workflow_engine import WorkflowEngine
 from aiswarm.compiler.build_system import BuildSystem
-from aiswarm.agents.host2.manager import Host2CapabilityManager
 from aiswarm.core.redis_task_store import RedisTaskStore
 from aiswarm.core.force_merge import ForceMergeOperator
 from aiswarm.llm.ollama_manager import OllamaManager
@@ -17,26 +16,6 @@ from aiswarm.llm.gemini import GeminiAdapter
 from aiswarm.llm.adapter import LLMMessage
 from aiswarm.llm.provider_router import ProviderRouter
 from aiswarm.security.auth import APIKeyValidator
-
-
-@pytest.mark.asyncio
-async def test_workflow_engine_invokes_host1_router_when_missing_metadata():
-    """Verify Host-1 router is invoked when route_decision is missing from metadata."""
-    orc_mock = MagicMock()
-    host1_mock = MagicMock()
-    decision_mock = MagicMock()
-    decision_mock.route.value = "production"
-    host1_mock.route_task = AsyncMock(return_value=decision_mock)
-    orc_mock.host1_router = host1_mock
-    orc_mock.get_agent = MagicMock(return_value=None)
-
-    engine = WorkflowEngine(orchestrator=orc_mock)
-    task = Task(title="Test Task", description="Test Desc", prompt="Do something")
-
-    await engine.run(task)
-
-    assert host1_mock.route_task.called
-    assert task.metadata.get("route_decision") == decision_mock
 
 
 @pytest.mark.asyncio
@@ -49,12 +28,6 @@ async def test_compiler_unsupported_language_fails_closed():
     assert out.success is False
     assert "No compiler configured" in out.stderr
     assert out.exit_code == 1
-
-
-def test_host2_cpp_path_dynamic_resolution():
-    """Verify Host-2 manager resolves C++ path dynamically without hardcoded machine path."""
-    mgr = Host2CapabilityManager()
-    assert "C:\\Users\\lenovo" not in mgr.run_native_cpp_engine.__code__.co_consts
 
 
 @pytest.mark.asyncio
@@ -171,17 +144,6 @@ def test_auth_deferred_init_mode():
         assert APIKeyValidator.verify_api_keys() is True
 
 
-@pytest.mark.asyncio
-async def test_host1_router_has_route_task_method():
-    """Verify Host1Router has route_task method taking Task objects."""
-    from aiswarm.agents.host1.router import Host1Router
-
-    router = Host1Router()
-    task = Task(title="Test Title", description="Test Desc", prompt="Do work")
-    decision = await router.route_task(task)
-    assert decision.route is not None
-
-
 def test_local_model_resolution_passthrough():
     """Verify _resolve_model passes llama3.1:8b directly for local provider."""
     from aiswarm.llm.provider_router import _resolve_model
@@ -221,40 +183,6 @@ async def test_redis_task_store_get_summary():
 
     assert summary["total"] == 1
     assert summary["by_state"]["NEW"] == 1
-
-
-@pytest.mark.asyncio
-async def test_workflow_engine_handles_sync_evaluate_task_fallback():
-    """Verify WorkflowEngine handles synchronous evaluate_task fallback cleanly."""
-
-    class SyncHost1Router:
-        def evaluate_task(self, payload):
-            from aiswarm.schemas.routing import RouteDecision, ExecutionMode, RiskLevel
-
-            return RouteDecision(
-                route=ExecutionMode.PRODUCTION,
-                confidence=0.9,
-                reason="Production test",
-                risk_level=RiskLevel.LOW,
-                estimated_cost_usd=0.01,
-                estimated_runtime_seconds=5.0,
-                required_capabilities=[],
-                escalation_policy="",
-                metadata={},
-            )
-
-    orc_mock = MagicMock()
-    orc_mock.host1_router = SyncHost1Router()
-    orc_mock.get_agent = MagicMock(return_value=None)
-
-    engine = WorkflowEngine(orchestrator=orc_mock)
-    task = Task(title="Sync Route Task", description="Desc", prompt="Prompt")
-
-    # Test router fallback lookup logic
-    router = getattr(engine._orc, "host1_router", None)
-    assert hasattr(router, "evaluate_task")
-    res = router.evaluate_task({"title": task.title})
-    assert res.route.value == "PRODUCTION"
 
 
 def test_orchestrator_set_task_store():
