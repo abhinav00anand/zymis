@@ -94,19 +94,19 @@ def build_orchestrator(
     def _pref(role: str) -> list[str]:
         return agents_cfg.get(role, {}).get(
             "provider_preference",
-            ["novita", "viento", "openai", "anthropic", "gemini", "deepseek", "local"],
+            ["groq", "novita", "viento", "openai", "anthropic", "gemini", "deepseek", "local"],
         )
 
     coder = CoderAgent(
         router=router,
-        model=_model("coder", "gemini-2.5-flash"),
+        model=_model("coder", "qwen/qwen3.8-27b"),
         provider_preference=_pref("coder"),
         temperature=0.15,
         max_tokens=8192,
     )
     precheck = PreCheckAgent(
         router=router,
-        model=_model("precheck", "gemini-2.5-flash"),
+        model=_model("precheck", "qwen/qwen3.8-27b"),
         provider_preference=_pref("precheck"),
         temperature=0.0,
         max_tokens=1024,

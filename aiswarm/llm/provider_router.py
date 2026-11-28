@@ -114,6 +114,7 @@ _KNOWN_PROVIDER_MODELS: dict[str, set[str]] = {
 }
 
 _PROVIDER_DEFAULT_MODELS: dict[str, str] = {
+    "groq": "qwen/qwen3.8-27b",
     "openai": "gpt-4o",
     "anthropic": "claude-3-5-sonnet-20241022",
     "gemini": "gemini-2.5-flash",
@@ -217,6 +218,12 @@ def _build_providers() -> dict[str, BaseLLMAdapter]:
     novita_base = os.getenv("NOVITA_BASE_URL", "https://api.novita.ai/v3/openai")
 
     providers = {
+        "groq": OpenAIAdapter(
+            api_key=os.getenv("GROQ_API_KEY", ""),
+            base_url="https://api.groq.com/openai/v1",
+            provider_name="groq",
+            cost_table={},
+        ),
         "novita": OpenAIAdapter(
             api_key=novita_key,
             base_url=novita_base,
