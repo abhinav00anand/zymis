@@ -88,14 +88,35 @@ def build_orchestrator(
     from aiswarm.testing.unit_runner import UnitRunner
     from aiswarm.core.merge_controller import MergeController
 
+    is_notebook = os.getenv("ZYMIS_NOTEBOOK_MODE") in ("1", "true", "True")
+    if is_notebook:
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
+        os.environ.setdefault("MKL_NUM_THREADS", "1")
+
+    from aiswarm.llm.provider_router import get_adapter_model
+
+    adapter_model = get_adapter_model() if is_notebook else "qwen/qwen3.8-27b"
+    default_prefs = (
+        [
+            "adapter",
+            "groq",
+            "novita",
+            "viento",
+            "openai",
+            "anthropic",
+            "gemini",
+            "deepseek",
+            "local",
+        ]
+        if is_notebook
+        else ["groq", "novita", "viento", "openai", "anthropic", "gemini", "deepseek", "local"]
+    )
+
     def _model(role: str, default: str) -> str:
-        return agents_cfg.get(role, {}).get("model", default)
+        return agents_cfg.get(role, {}).get("model", adapter_model if is_notebook else default)
 
     def _pref(role: str) -> list[str]:
-        return agents_cfg.get(role, {}).get(
-            "provider_preference",
-            ["groq", "novita", "viento", "openai", "anthropic", "gemini", "deepseek", "local"],
-        )
+        return agents_cfg.get(role, {}).get("provider_preference", default_prefs)
 
     coder = CoderAgent(
         router=router,
@@ -139,6 +160,7 @@ def build_orchestrator(
     merge_controller = MergeController(repo_root=repo_root)
 
     orchestrator.register_agent("coder", coder)
+    orchestrator.register_agent("boss", coder)
     orchestrator.register_agent("precheck", precheck)
     orchestrator.register_agent("compiler", _CompilerAgent())
     orchestrator.register_agent("tester", _TesterAgent())
