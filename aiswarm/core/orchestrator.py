@@ -158,9 +158,24 @@ class Orchestrator:
                     elif hasattr(self._task_store, "put"):
                         await self._task_store.put(task)
                 save_task(task)
+                terminal_map = {
+                    TaskState.MERGED: EventType.TASK_COMPLETED,
+                    TaskState.REJECTED: EventType.TASK_REJECTED,
+                    TaskState.DEADLOCK: EventType.TASK_DEADLOCK,
+                    TaskState.CANCELLED: EventType.TASK_CANCELLED,
+                }
+                if task.state in terminal_map:
+                    await self._bus.publish(
+                        Event(
+                            event_type=terminal_map[task.state],
+                            source="orchestrator",
+                            task_id=task.task_id,
+                            payload={"state": task.state.value},
+                        )
+                    )
 
     async def cancel_task(self, task_id: str) -> bool:
-        task = self._tasks.get(task_id)
+        task = await self.get_task(task_id)
         if not task:
             return False
         from aiswarm.core.state_machine import StateMachine
@@ -170,6 +185,11 @@ class Orchestrator:
                 task, TaskState.CANCELLED, "Cancelled by user", agent="orchestrator"
             )
             self._deadlock_detector.notify_state_change(task)
+            if self._task_store:
+                if hasattr(self._task_store, "save"):
+                    await self._task_store.save(task)
+                elif hasattr(self._task_store, "put"):
+                    await self._task_store.put(task)
             save_task(task)
             return True
         return False
@@ -178,10 +198,20 @@ class Orchestrator:
         if task_id in self._tasks:
             return self._tasks[task_id]
         if self._task_store and hasattr(self._task_store, "get"):
-            return await self._task_store.get(task_id)
-        return load_task(task_id)
+            task = await self._task_store.get(task_id)
+            if task is not None:
+                self._tasks[task_id] = task
+                return task
+        task = load_task(task_id)
+        if task is not None:
+            self._tasks[task_id] = task
+        return task
 
     async def list_tasks(self, state: TaskState | None = None) -> list[Task]:
+        if self._task_store and hasattr(self._task_store, "get_all"):
+            for t in await self._task_store.get_all():
+                if t.task_id not in self._tasks:
+                    self._tasks[t.task_id] = t
         tasks = list(self._tasks.values())
         if state:
             tasks = [t for t in tasks if t.state == state]
