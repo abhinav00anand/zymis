@@ -191,7 +191,9 @@ class Orchestrator:
         return [t for t in self._tasks.values() if not t.is_terminal()]
 
     async def _on_deadlock(self, task: Task) -> None:
-        logger.warning("orchestrator.deadlock_detected", task_id=task.task_id, state=task.state.value)
+        logger.warning(
+            "orchestrator.deadlock_detected", task_id=task.task_id, state=task.state.value
+        )
 
     async def _restore_checkpoints(self) -> None:
         try:
