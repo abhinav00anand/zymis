@@ -153,9 +153,9 @@ class MergeController:
         return {}
 
     def _gate_critic_approval(self, task: Task) -> None:
-        """In single-lane mode, critic reviews are optional; security vetoes are still honored if present."""
+        """Require critic approval and honor security vetoes."""
         if not task.reviews:
-            return
+            raise MergeGateError("No critic reviews recorded on task.")
 
         if task.is_security_vetoed():
             raise MergeGateError("Security critic issued a veto — merge blocked unconditionally.")
