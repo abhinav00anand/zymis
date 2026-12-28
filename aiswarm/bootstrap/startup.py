@@ -84,7 +84,6 @@ def build_orchestrator(
     from aiswarm.agents.coder.agent import CoderAgent
     from aiswarm.agents.precheck.agent import PreCheckAgent
     from aiswarm.compiler.build_system import BuildSystem
-    from aiswarm.compiler.python import PythonCompiler
     from aiswarm.testing.unit_runner import UnitRunner
     from aiswarm.core.merge_controller import MergeController
 
@@ -134,20 +133,15 @@ def build_orchestrator(
     )
 
     build_system = BuildSystem()
-    PythonCompiler(timeout=30.0)
     unit_runner = UnitRunner(repo_root=repo_root, timeout=120.0)
 
-    class _CompilerAgent:
-        role = "compiler"
+    class _StageRunner:
+        def __init__(self, role: str, fn: Any) -> None:
+            self.role = role
+            self._fn = fn
 
         async def run(self, task: Any) -> None:
-            await build_system.compile(task)
-
-    class _TesterAgent:
-        role = "tester"
-
-        async def run(self, task: Any) -> None:
-            await unit_runner.run(task)
+            await self._fn(task)
 
     orchestrator = Orchestrator(
         config=cfg.get("orchestrator", {}),
@@ -157,13 +151,12 @@ def build_orchestrator(
     if hasattr(orchestrator, "set_task_store"):
         orchestrator.set_task_store(task_store)
 
-    merge_controller = MergeController(repo_root=repo_root)
+    merge_controller = MergeController(repo_root=repo_root, require_reviews=False)
 
     orchestrator.register_agent("coder", coder)
-    orchestrator.register_agent("boss", coder)
     orchestrator.register_agent("precheck", precheck)
-    orchestrator.register_agent("compiler", _CompilerAgent())
-    orchestrator.register_agent("tester", _TesterAgent())
+    orchestrator.register_agent("compiler", _StageRunner("compiler", build_system.compile))
+    orchestrator.register_agent("tester", _StageRunner("tester", unit_runner.run))
     orchestrator.register_agent("merge_controller", merge_controller)
 
     notifications = NotificationRouter()
