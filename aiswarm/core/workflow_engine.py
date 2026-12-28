@@ -221,5 +221,5 @@ class WorkflowEngine:
         if merge_ctrl:
             await merge_ctrl.run(task)
         else:
-            ctrl = MergeController(repo_root=".")
+            ctrl = MergeController(repo_root=".", require_reviews=False)
             await ctrl.attempt_merge(task)
