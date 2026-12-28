@@ -7,7 +7,6 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiswarm.schemas.task import Task, TaskState
-from aiswarm.core.workflow_engine import WorkflowEngine
 from aiswarm.compiler.build_system import BuildSystem
 from aiswarm.core.redis_task_store import RedisTaskStore
 from aiswarm.core.force_merge import ForceMergeOperator
