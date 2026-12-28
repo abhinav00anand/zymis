@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from aiswarm.utils.compat_log import get_logger
-from aiswarm.schemas.task import Task
+from aiswarm.schemas.task import Task, TaskState
 from aiswarm.schemas.events import Event, EventType
 from aiswarm.core.event_bus import EventBus
 from aiswarm.core.deadlock_detector import DeadlockDetector
