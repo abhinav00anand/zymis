@@ -25,8 +25,9 @@ class MergeController:
     Validates all gates and writes code to the target files.
     """
 
-    def __init__(self, repo_root: str = ".") -> None:
+    def __init__(self, repo_root: str = ".", require_reviews: bool = True) -> None:
         self._repo_root = Path(repo_root)
+        self._require_reviews = require_reviews
 
     def _gate_code_present(self, task: Task) -> None:
         has_code = bool(task.generated_code and task.generated_code.strip())
@@ -153,8 +154,10 @@ class MergeController:
         return {}
 
     def _gate_critic_approval(self, task: Task) -> None:
-        """In single-lane mode, critic reviews are optional; security vetoes are still honored if present."""
+        """Honor security vetoes and require critic approval when configured."""
         if not task.reviews:
+            if self._require_reviews:
+                raise MergeGateError("No critic reviews recorded on task.")
             return
 
         if task.is_security_vetoed():

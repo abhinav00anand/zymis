@@ -12,9 +12,8 @@ Direct execution pipeline:
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import structlog
 
@@ -53,6 +52,16 @@ class WorkflowEngine:
                         reason=f"Max retries ({task.max_retries}) exceeded",
                         agent="workflow_engine",
                     )
+                    boss = self._orc.get_agent("boss")
+                    if boss and hasattr(boss, "handle_deadlock"):
+                        resolution = await boss.handle_deadlock(task)
+                        if (
+                            isinstance(resolution, dict)
+                            and resolution.get("action") == "RETRY_WITH_DIRECTIVE"
+                        ):
+                            task.retry_count = 0
+                            task.max_retries += 1
+                            continue
                     break
 
                 try:
@@ -170,9 +179,32 @@ class WorkflowEngine:
         compiler = self._orc.get_agent("compiler")
         if compiler:
             await compiler.run(task)
-        StateMachine.transition(task, TaskState.COMPILED, "Compilation done", agent="compiler")
         if task.compiler_output and not task.compiler_output.success:
+            self_healing = self._orc.get_agent("self_healing")
+            if self_healing:
+                diagnosis = self_healing.classify_failure(
+                    task.compiler_output.stderr or "",
+                    task.compiler_output.stdout or "",
+                )
+                task.metadata["self_healing_diagnosis"] = diagnosis
+                repair = self_healing.attempt_auto_repair(task.generated_code or "", diagnosis)
+                if repair.get("repaired"):
+                    task.generated_code = repair["code"]
+                    if compiler:
+                        await compiler.run(task)
+                    if task.compiler_output and task.compiler_output.success:
+                        StateMachine.transition(
+                            task,
+                            TaskState.COMPILED,
+                            "Compilation done after self-healing",
+                            agent="compiler",
+                        )
+                        return True
+            StateMachine.transition(
+                task, TaskState.COMPILED, "Compilation failed", agent="compiler"
+            )
             return False
+        StateMachine.transition(task, TaskState.COMPILED, "Compilation done", agent="compiler")
         return True
 
     async def _stage_test(self, task: Task) -> bool:
@@ -189,5 +221,5 @@ class WorkflowEngine:
         if merge_ctrl:
             await merge_ctrl.run(task)
         else:
-            ctrl = MergeController(repo_root=".")
+            ctrl = MergeController(repo_root=".", require_reviews=False)
             await ctrl.attempt_merge(task)

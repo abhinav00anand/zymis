@@ -85,7 +85,7 @@ def test_notebook_mode_environment_and_model_overrides(monkeypatch):
         assert os.environ.get("OMP_NUM_THREADS") == "1"
         assert os.environ.get("MKL_NUM_THREADS") == "1"
 
-        # Verify agents default to the adapter/distilgpt2 model
-        boss = orc._agents.get("boss")
-        assert boss._model == "distilgpt2"
-        assert "adapter" in boss._provider_pref
+        # Verify single-lane coder agent defaults to the adapter/distilgpt2 model
+        coder = orc._agents.get("coder")
+        assert coder._model == "distilgpt2"
+        assert "adapter" in coder._provider_pref
